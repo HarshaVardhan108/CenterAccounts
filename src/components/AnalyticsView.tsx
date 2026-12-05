@@ -90,9 +90,9 @@ export const AnalyticsView: React.FC<Props> = ({ month }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-dark rounded-[28px] p-5 sm:p-6">
-          <h3 className="text-base font-medium text-white">Expense Heads Summary (Excel Cols K–M)</h3>
+          <h3 className="text-base font-medium text-white">Expense Heads Summary</h3>
           <p className="text-xs text-white/65 mt-0.5">
-            Matches SUMIF breakdown exported in {month.title}.xlsx
+            Category breakdown and bill policy for {month.title}
           </p>
           <div className="mt-4 space-y-3 max-h-[460px] overflow-y-auto pr-1">
             {headsSorted.map((head) => {

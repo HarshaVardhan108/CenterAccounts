@@ -1,4 +1,4 @@
-import { ParsedSheetData, QueuedEntry, SheetTabMeta, StoreResponse, UserRole } from './types';
+import { AdvanceGivenItem, BootstrapResponse, LedgerEntry, MonthLedger, UserRole } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -13,13 +13,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listSheets: (refresh = false) =>
-    request<{ tabs: SheetTabMeta[]; spreadsheetId: string }>(`api/sheets${refresh ? '?refresh=1' : ''}`),
-
-  readSheet: (title: string, refresh = false) =>
-    request<ParsedSheetData>(`api/sheet/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
-
-  getStore: () => request<StoreResponse>('api/store'),
+  bootstrap: () => request<BootstrapResponse>('api/bootstrap'),
 
   verifyAdminPin: (pin: string) =>
     request<{ ok: boolean }>('api/auth/verify-admin', {
@@ -28,8 +22,8 @@ export const api = {
     }),
 
   updateSettings: (payload: {
-    directUserSync?: boolean;
-    defaultTab?: string;
+    directUserApprove?: boolean;
+    activeMonth?: string;
     newPaidBy?: string;
     adminPin?: string;
   }) =>
@@ -38,8 +32,61 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  createMonth: (payload: {
+    title: string;
+    advanceReceived: number;
+    reserveFund: number;
+    openingBalance: number;
+    actor?: string;
+  }) =>
+    request<{ ok: boolean; month: MonthLedger }>('api/months', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateFunds: (
+    monthTitle: string,
+    payload: { advanceReceived?: number; reserveFund?: number; openingBalance?: number; actor?: string },
+  ) =>
+    request<{ ok: boolean; month: MonthLedger }>(`api/months/${encodeURIComponent(monthTitle)}/funds`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  addAdvance: (monthTitle: string, payload: { person: string; amount: number; actor?: string }) =>
+    request<{ ok: boolean; advancesGiven: AdvanceGivenItem[] }>(
+      `api/months/${encodeURIComponent(monthTitle)}/advances`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteAdvance: (monthTitle: string, id: string) =>
+    request<{ ok: boolean }>(`api/months/${encodeURIComponent(monthTitle)}/advances/${id}`, {
+      method: 'DELETE',
+    }),
+
+  importRows: (
+    monthTitle: string,
+    rows: Array<{
+      date: string;
+      category: string;
+      amount: number;
+      bill: boolean;
+      paidBy: string;
+      billsAttachment?: string;
+      comments?: string;
+    }>,
+    actor = 'Admin',
+  ) =>
+    request<{ ok: boolean; added: number }>(`api/months/${encodeURIComponent(monthTitle)}/import`, {
+      method: 'POST',
+      body: JSON.stringify({ rows, actor }),
+    }),
+
   submitEntry: (payload: {
-    tabTitle: string;
+    monthTitle: string;
     date: string;
     category: string;
     amount: number;
@@ -49,54 +96,42 @@ export const api = {
     comments?: string;
     submittedBy: string;
     submittedRole: UserRole;
-    syncImmediately?: boolean;
+    approveImmediately?: boolean;
   }) =>
-    request<{ ok: boolean; entry: QueuedEntry }>('api/entries', {
+    request<{ ok: boolean; entry: LedgerEntry }>('api/entries', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
-  updateEntry: (id: string, updates: Partial<QueuedEntry>) =>
-    request<{ ok: boolean; entry: QueuedEntry }>(`api/entries/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(updates),
-    }),
+  updateEntry: (monthTitle: string, id: string, updates: Partial<LedgerEntry>) =>
+    request<{ ok: boolean; entry: LedgerEntry }>(
+      `api/entries/${encodeURIComponent(monthTitle)}/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      },
+    ),
 
-  approveEntry: (id: string, reviewedBy = 'Admin', pushToSheet = true) =>
-    request<{ ok: boolean; entry: QueuedEntry }>(`api/entries/${id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewedBy, pushToSheet }),
-    }),
+  approveEntry: (monthTitle: string, id: string, reviewedBy = 'Admin') =>
+    request<{ ok: boolean; entry: LedgerEntry }>(
+      `api/entries/${encodeURIComponent(monthTitle)}/${id}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reviewedBy }),
+      },
+    ),
 
-  rejectEntry: (id: string, reviewedBy = 'Admin', reason = '') =>
-    request<{ ok: boolean; entry: QueuedEntry }>(`api/entries/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify({ reviewedBy, reason }),
-    }),
+  rejectEntry: (monthTitle: string, id: string, reviewedBy = 'Admin', reason = '') =>
+    request<{ ok: boolean; entry: LedgerEntry }>(
+      `api/entries/${encodeURIComponent(monthTitle)}/${id}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reviewedBy, reason }),
+      },
+    ),
 
-  deleteEntry: (id: string) =>
-    request<{ ok: boolean }>(`api/entries/${id}`, {
+  deleteEntry: (monthTitle: string, id: string) =>
+    request<{ ok: boolean }>(`api/entries/${encodeURIComponent(monthTitle)}/${id}`, {
       method: 'DELETE',
-    }),
-
-  updateFunds: (
-    tabTitle: string,
-    payload: { advanceReceived?: number; reserveFund?: number; openingBalance?: number; actor?: string },
-  ) =>
-    request<{ ok: boolean }>(`api/sheet/${encodeURIComponent(tabTitle)}/funds`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  createTab: (payload: {
-    title: string;
-    openingBalance: number;
-    advanceReceived: number;
-    reserveFund: number;
-    actor?: string;
-  }) =>
-    request<{ ok: boolean; title: string }>('api/sheets/create', {
-      method: 'POST',
-      body: JSON.stringify(payload),
     }),
 };

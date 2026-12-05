@@ -3,84 +3,47 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  createMonthlyTab,
-  listSheets,
-  ParsedSheetData,
-  readSheetTab,
-  SPREADSHEET_ID,
-  updateFundsInSheet,
-  writeExpenseToSheet,
-} from './sheetsService.js';
-import { appendAudit, QueuedEntry, readStore, writeStore } from './store.js';
+  appendAuditToDb,
+  formatSheetDate,
+  LedgerEntry,
+  readDb,
+  UserRole,
+  writeDb,
+} from './store.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
 
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
-
-// Simple in-memory cache so tab switching is snappy
-const sheetCache = new Map<string, { data: ParsedSheetData; cachedAt: number }>();
-let tabsCache: { data: Array<{ id: number; title: string }>; cachedAt: number } | null = null;
-const CACHE_TTL_MS = 30_000;
+app.use(express.json({ limit: '4mb' }));
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, spreadsheetId: SPREADSHEET_ID, account: process.env.AGY_ACCOUNT || 'umapathi2harsha@gmail.com' });
+  res.json({ ok: true, runtime: 'node-local', mode: 'excel-export' });
 });
 
-app.get('/api/sheets', async (req, res) => {
+app.get('/api/bootstrap', async (_req, res) => {
   try {
-    const force = req.query.refresh === '1';
-    if (!force && tabsCache && Date.now() - tabsCache.cachedAt < CACHE_TTL_MS * 2) {
-      return res.json({ tabs: tabsCache.data, spreadsheetId: SPREADSHEET_ID });
-    }
-    const tabs = await listSheets();
-    tabsCache = { data: tabs, cachedAt: Date.now() };
-    res.json({ tabs, spreadsheetId: SPREADSHEET_ID });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to list spreadsheet tabs' });
-  }
-});
-
-app.get('/api/sheet/:title', async (req, res) => {
-  try {
-    const title = decodeURIComponent(req.params.title);
-    const force = req.query.refresh === '1';
-    const cached = sheetCache.get(title);
-    if (!force && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
-      return res.json(cached.data);
-    }
-    const data = await readSheetTab(title);
-    sheetCache.set(title, { data, cachedAt: Date.now() });
-    res.json(data);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to read spreadsheet tab' });
-  }
-});
-
-app.get('/api/store', async (_req, res) => {
-  try {
-    const store = await readStore();
+    const db = await readDb();
     res.json({
-      queue: store.queue,
-      auditLog: store.auditLog,
+      activeMonth: db.activeMonth,
+      months: db.months,
       settings: {
-        directUserSync: store.settings.directUserSync,
-        defaultTab: store.settings.defaultTab,
-        customPaidBy: store.settings.customPaidBy,
-        hasPin: Boolean(store.settings.adminPin),
+        directUserApprove: db.settings.directUserApprove,
+        customPaidBy: db.settings.customPaidBy,
+        hasPin: Boolean(db.settings.adminPin),
       },
+      auditLog: db.auditLog,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to load store' });
+    res.status(500).json({ error: err?.message || 'Failed to load database' });
   }
 });
 
 app.post('/api/auth/verify-admin', async (req, res) => {
   try {
     const { pin } = req.body || {};
-    const store = await readStore();
-    if (!store.settings.adminPin || String(pin || '') === store.settings.adminPin) {
+    const db = await readDb();
+    if (!db.settings.adminPin || String(pin || '') === db.settings.adminPin) {
       return res.json({ ok: true });
     }
     return res.status(401).json({ ok: false, error: 'Invalid Admin PIN' });
@@ -91,30 +54,164 @@ app.post('/api/auth/verify-admin', async (req, res) => {
 
 app.post('/api/settings', async (req, res) => {
   try {
-    const { directUserSync, defaultTab, newPaidBy, adminPin } = req.body || {};
-    const store = await readStore();
-    if (typeof directUserSync === 'boolean') store.settings.directUserSync = directUserSync;
-    if (typeof defaultTab === 'string' && defaultTab.trim()) store.settings.defaultTab = defaultTab.trim();
+    const { directUserApprove, activeMonth, newPaidBy, adminPin } = req.body || {};
+    const db = await readDb();
+    if (typeof directUserApprove === 'boolean') db.settings.directUserApprove = directUserApprove;
+    if (typeof activeMonth === 'string' && db.months[activeMonth]) db.activeMonth = activeMonth;
     if (typeof newPaidBy === 'string' && newPaidBy.trim()) {
-      if (!store.settings.customPaidBy.includes(newPaidBy.trim())) {
-        store.settings.customPaidBy.push(newPaidBy.trim());
-      }
+      const clean = newPaidBy.trim();
+      if (!db.settings.customPaidBy.includes(clean)) db.settings.customPaidBy.push(clean);
     }
     if (typeof adminPin === 'string' && adminPin.trim()) {
-      store.settings.adminPin = adminPin.trim();
+      db.settings.adminPin = adminPin.trim();
     }
-    await writeStore(store);
-    await appendAudit('Settings Updated', 'Admin', 'admin', 'Updated app sync or role configuration');
-    res.json({ ok: true, settings: store.settings });
+    appendAuditToDb(db, 'Settings Updated', 'Admin', 'admin', 'Updated role or app preferences');
+    await writeDb(db);
+    res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to update settings' });
+  }
+});
+
+app.post('/api/months', async (req, res) => {
+  try {
+    const { title, advanceReceived = 0, reserveFund = 0, openingBalance = 0, actor = 'Admin' } = req.body || {};
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return res.status(400).json({ error: 'Month title is required' });
+
+    const db = await readDb();
+    if (db.months[cleanTitle]) {
+      return res.status(400).json({ error: `Month "${cleanTitle}" already exists.` });
+    }
+
+    db.months[cleanTitle] = {
+      title: cleanTitle,
+      advanceReceived: Number(advanceReceived) || 0,
+      reserveFund: Number(reserveFund) || 0,
+      openingBalance: Number(openingBalance) || 0,
+      entries: [],
+      advancesGiven: [],
+    };
+    db.activeMonth = cleanTitle;
+    appendAuditToDb(db, 'Created Month', actor, 'admin', `Created "${cleanTitle}" (Opening ₹${openingBalance})`);
+    await writeDb(db);
+    res.json({ ok: true, month: db.months[cleanTitle] });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to create month' });
+  }
+});
+
+app.post('/api/months/:title/funds', async (req, res) => {
+  try {
+    const title = decodeURIComponent(req.params.title);
+    const { advanceReceived, reserveFund, openingBalance, actor = 'Admin' } = req.body || {};
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+
+    if (advanceReceived !== undefined) month.advanceReceived = Number(advanceReceived) || 0;
+    if (reserveFund !== undefined) month.reserveFund = Number(reserveFund) || 0;
+    if (openingBalance !== undefined) month.openingBalance = Number(openingBalance) || 0;
+
+    appendAuditToDb(
+      db,
+      'Updated Funds',
+      actor,
+      'admin',
+      `${title}: Advance ₹${month.advanceReceived}, Reserve ₹${month.reserveFund}, Opening ₹${month.openingBalance}`,
+    );
+    await writeDb(db);
+    res.json({ ok: true, month });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to update funds' });
+  }
+});
+
+app.post('/api/months/:title/advances', async (req, res) => {
+  try {
+    const title = decodeURIComponent(req.params.title);
+    const { person, amount, actor = 'Admin' } = req.body || {};
+    const cleanPerson = String(person || '').trim();
+    const numAmount = Number(amount);
+    if (!cleanPerson || !Number.isFinite(numAmount) || numAmount <= 0) {
+      return res.status(400).json({ error: 'Person and positive amount are required' });
+    }
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+
+    month.advancesGiven.push({
+      id: `adv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      person: cleanPerson,
+      amount: numAmount,
+    });
+    appendAuditToDb(db, 'Advance Given', actor, 'admin', `${title}: ₹${numAmount} → ${cleanPerson}`);
+    await writeDb(db);
+    res.json({ ok: true, advancesGiven: month.advancesGiven });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to add advance' });
+  }
+});
+
+app.delete('/api/months/:title/advances/:id', async (req, res) => {
+  try {
+    const title = decodeURIComponent(req.params.title);
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+    month.advancesGiven = month.advancesGiven.filter((a) => a.id !== req.params.id);
+    await writeDb(db);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to delete advance' });
+  }
+});
+
+app.post('/api/months/:title/import', async (req, res) => {
+  try {
+    const title = decodeURIComponent(req.params.title);
+    const { rows = [], actor = 'Admin' } = req.body || {};
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ error: 'No rows provided to import' });
+    }
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+
+    let added = 0;
+    for (const r of rows) {
+      const amount = Number(r.amount);
+      if (!r.category || !Number.isFinite(amount) || amount <= 0) continue;
+      month.entries.push({
+        id: `ent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date: formatSheetDate(String(r.date || '')),
+        category: String(r.category).trim(),
+        amount,
+        bill: Boolean(r.bill),
+        paidBy: String(r.paidBy || 'Other Devotee').trim(),
+        billsAttachment: String(r.billsAttachment || '').trim(),
+        comments: String(r.comments || '').trim(),
+        submittedBy: actor,
+        submittedRole: 'admin',
+        status: 'approved',
+        createdAt: new Date().toISOString(),
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: actor,
+      });
+      added++;
+    }
+    appendAuditToDb(db, 'Imported Entries', actor, 'admin', `Imported ${added} rows into "${title}"`);
+    await writeDb(db);
+    res.json({ ok: true, added });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Import failed' });
   }
 });
 
 app.post('/api/entries', async (req, res) => {
   try {
     const {
-      tabTitle,
+      monthTitle,
       date,
       category,
       amount,
@@ -124,228 +221,145 @@ app.post('/api/entries', async (req, res) => {
       comments = '',
       submittedBy,
       submittedRole = 'user',
-      syncImmediately = false,
+      approveImmediately = false,
     } = req.body || {};
 
     const numAmount = Number(amount);
-    if (!tabTitle || !date || !category || !paidBy || !Number.isFinite(numAmount) || numAmount <= 0) {
+    if (!monthTitle || !date || !category || !paidBy || !Number.isFinite(numAmount) || numAmount <= 0) {
       return res.status(400).json({ error: 'Date, category, paidBy, and a positive amount are required.' });
     }
 
-    const store = await readStore();
-    const shouldSyncNow =
-      submittedRole === 'admin' ? Boolean(syncImmediately) : store.settings.directUserSync && Boolean(syncImmediately);
+    const db = await readDb();
+    const month = db.months[monthTitle];
+    if (!month) return res.status(404).json({ error: `Month "${monthTitle}" not found.` });
 
-    const entry: QueuedEntry = {
+    const role: UserRole = submittedRole === 'admin' ? 'admin' : 'user';
+    const isApproved =
+      role === 'admin' ? Boolean(approveImmediately) : db.settings.directUserApprove;
+
+    const entry: LedgerEntry = {
       id: `ent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      tabTitle,
-      date,
-      category,
+      date: formatSheetDate(String(date)),
+      category: String(category).trim(),
       amount: numAmount,
       bill: Boolean(bill),
-      paidBy,
-      billsAttachment: String(billsAttachment || ''),
-      comments: String(comments || ''),
+      paidBy: String(paidBy).trim(),
+      billsAttachment: String(billsAttachment || '').trim(),
+      comments: String(comments || '').trim(),
       submittedBy: String(submittedBy || paidBy),
-      submittedRole: submittedRole === 'admin' ? 'admin' : 'user',
-      status: 'pending',
+      submittedRole: role,
+      status: isApproved ? 'approved' : 'pending',
       createdAt: new Date().toISOString(),
+      ...(isApproved ? { reviewedAt: new Date().toISOString(), reviewedBy: role === 'admin' ? 'Admin' : 'Auto-Approved' } : {}),
     };
 
-    if (shouldSyncNow) {
-      const result = await writeExpenseToSheet({
-        tabTitle: entry.tabTitle,
-        date: entry.date,
-        category: entry.category,
-        amount: entry.amount,
-        bill: entry.bill,
-        paidBy: entry.paidBy,
-        billsAttachment: entry.billsAttachment,
-        comments: entry.comments,
-      });
-
-      if (result.ok) {
-        entry.status = 'synced';
-        entry.sheetRowNumber = result.rowNumber;
-        entry.reviewedAt = new Date().toISOString();
-        entry.reviewedBy = entry.submittedBy;
-        sheetCache.delete(entry.tabTitle);
-      } else {
-        entry.status = 'sync_failed';
-        entry.syncError = result.error;
-      }
-    }
-
-    store.queue.unshift(entry);
-    await writeStore(store);
-    await appendAudit(
-      entry.status === 'synced' ? 'Entry Synced to Sheet' : 'Entry Submitted',
+    month.entries.push(entry);
+    appendAuditToDb(
+      db,
+      isApproved ? 'Entry Added' : 'Entry Submitted',
       entry.submittedBy,
-      entry.submittedRole,
-      `₹${entry.amount} • ${entry.category} (${entry.tabTitle})${entry.sheetRowNumber ? ` → Row ${entry.sheetRowNumber}` : ''}`,
+      role,
+      `₹${entry.amount} • ${entry.category} (${monthTitle})`,
     );
-
+    await writeDb(db);
     res.json({ ok: true, entry });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to submit entry' });
+    res.status(500).json({ error: err?.message || 'Failed to save entry' });
   }
 });
 
-app.patch('/api/entries/:id', async (req, res) => {
+app.patch('/api/entries/:monthTitle/:id', async (req, res) => {
   try {
-    const store = await readStore();
-    const idx = store.queue.findIndex((e) => e.id === req.params.id);
+    const title = decodeURIComponent(req.params.monthTitle);
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+
+    const idx = month.entries.findIndex((e) => e.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Entry not found' });
 
-    const existing = store.queue[idx];
-    const updates = req.body || {};
-    store.queue[idx] = {
+    const u = req.body || {};
+    const existing = month.entries[idx];
+    month.entries[idx] = {
       ...existing,
-      date: updates.date ?? existing.date,
-      category: updates.category ?? existing.category,
-      amount: updates.amount !== undefined ? Number(updates.amount) : existing.amount,
-      bill: updates.bill !== undefined ? Boolean(updates.bill) : existing.bill,
-      paidBy: updates.paidBy ?? existing.paidBy,
-      billsAttachment: updates.billsAttachment ?? existing.billsAttachment,
-      comments: updates.comments ?? existing.comments,
-      tabTitle: updates.tabTitle ?? existing.tabTitle,
+      date: u.date !== undefined ? formatSheetDate(String(u.date)) : existing.date,
+      category: u.category ?? existing.category,
+      amount: u.amount !== undefined ? Number(u.amount) : existing.amount,
+      bill: u.bill !== undefined ? Boolean(u.bill) : existing.bill,
+      paidBy: u.paidBy ?? existing.paidBy,
+      billsAttachment: u.billsAttachment ?? existing.billsAttachment,
+      comments: u.comments ?? existing.comments,
     };
-
-    await writeStore(store);
-    res.json({ ok: true, entry: store.queue[idx] });
+    await writeDb(db);
+    res.json({ ok: true, entry: month.entries[idx] });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to update entry' });
   }
 });
 
-app.post('/api/entries/:id/approve', async (req, res) => {
+app.post('/api/entries/:monthTitle/:id/approve', async (req, res) => {
   try {
-    const { reviewedBy = 'Admin', pushToSheet = true } = req.body || {};
-    const store = await readStore();
-    const idx = store.queue.findIndex((e) => e.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ error: 'Entry not found' });
+    const title = decodeURIComponent(req.params.monthTitle);
+    const { reviewedBy = 'Admin' } = req.body || {};
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
 
-    const entry = store.queue[idx];
-    if (pushToSheet) {
-      const result = await writeExpenseToSheet({
-        tabTitle: entry.tabTitle,
-        date: entry.date,
-        category: entry.category,
-        amount: entry.amount,
-        bill: entry.bill,
-        paidBy: entry.paidBy,
-        billsAttachment: entry.billsAttachment,
-        comments: entry.comments,
-      });
+    const entry = month.entries.find((e) => e.id === req.params.id);
+    if (!entry) return res.status(404).json({ error: 'Entry not found' });
 
-      if (result.ok) {
-        entry.status = 'synced';
-        entry.sheetRowNumber = result.rowNumber;
-        entry.syncError = undefined;
-        sheetCache.delete(entry.tabTitle);
-      } else {
-        entry.status = 'sync_failed';
-        entry.syncError = result.error;
-      }
-    } else {
-      entry.status = 'approved';
-    }
-
+    entry.status = 'approved';
     entry.reviewedAt = new Date().toISOString();
     entry.reviewedBy = reviewedBy;
-    store.queue[idx] = entry;
-    await writeStore(store);
+    delete entry.rejectReason;
 
-    await appendAudit(
-      entry.status === 'synced' ? 'Approved & Synced' : entry.status === 'approved' ? 'Approved Locally' : 'Sync Failed',
-      reviewedBy,
-      'admin',
-      `₹${entry.amount} • ${entry.category} by ${entry.paidBy} (${entry.tabTitle})`,
-    );
-
-    res.json({ ok: entry.status !== 'sync_failed', entry });
+    appendAuditToDb(db, 'Entry Approved', reviewedBy, 'admin', `₹${entry.amount} • ${entry.category} (${title})`);
+    await writeDb(db);
+    res.json({ ok: true, entry });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to approve entry' });
   }
 });
 
-app.post('/api/entries/:id/reject', async (req, res) => {
+app.post('/api/entries/:monthTitle/:id/reject', async (req, res) => {
   try {
+    const title = decodeURIComponent(req.params.monthTitle);
     const { reviewedBy = 'Admin', reason = '' } = req.body || {};
-    const store = await readStore();
-    const idx = store.queue.findIndex((e) => e.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ error: 'Entry not found' });
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
 
-    const entry = store.queue[idx];
+    const entry = month.entries.find((e) => e.id === req.params.id);
+    if (!entry) return res.status(404).json({ error: 'Entry not found' });
+
     entry.status = 'rejected';
     entry.reviewedAt = new Date().toISOString();
     entry.reviewedBy = reviewedBy;
-    if (reason) entry.syncError = reason;
+    entry.rejectReason = reason;
 
-    await writeStore(store);
-    await appendAudit('Entry Rejected', reviewedBy, 'admin', `₹${entry.amount} • ${entry.category} (${reason || 'No reason'})`);
+    appendAuditToDb(db, 'Entry Rejected', reviewedBy, 'admin', `₹${entry.amount} • ${entry.category} (${title})`);
+    await writeDb(db);
     res.json({ ok: true, entry });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to reject entry' });
   }
 });
 
-app.delete('/api/entries/:id', async (req, res) => {
+app.delete('/api/entries/:monthTitle/:id', async (req, res) => {
   try {
-    const store = await readStore();
-    store.queue = store.queue.filter((e) => e.id !== req.params.id);
-    await writeStore(store);
+    const title = decodeURIComponent(req.params.monthTitle);
+    const db = await readDb();
+    const month = db.months[title];
+    if (!month) return res.status(404).json({ error: 'Month not found' });
+
+    month.entries = month.entries.filter((e) => e.id !== req.params.id);
+    await writeDb(db);
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to delete entry' });
   }
 });
 
-app.post('/api/sheet/:title/funds', async (req, res) => {
-  try {
-    const title = decodeURIComponent(req.params.title);
-    const { advanceReceived, reserveFund, openingBalance, actor = 'Admin' } = req.body || {};
-    const result = await updateFundsInSheet(title, {
-      advanceReceived: advanceReceived !== undefined ? Number(advanceReceived) : undefined,
-      reserveFund: reserveFund !== undefined ? Number(reserveFund) : undefined,
-      openingBalance: openingBalance !== undefined ? Number(openingBalance) : undefined,
-    });
-    if (result.ok) {
-      sheetCache.delete(title);
-      await appendAudit(
-        'Updated Opening Funds',
-        actor,
-        'admin',
-        `${title}: Advance ₹${advanceReceived ?? '-'}, Reserve ₹${reserveFund ?? '-'}, Opening ₹${openingBalance ?? '-'}`,
-      );
-      return res.json({ ok: true });
-    }
-    return res.status(result.permissionRequired ? 403 : 500).json(result);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to update funds' });
-  }
-});
-
-app.post('/api/sheets/create', async (req, res) => {
-  try {
-    const { title, openingBalance = 0, advanceReceived = 0, reserveFund = 0, actor = 'Admin' } = req.body || {};
-    if (!title || !String(title).trim()) {
-      return res.status(400).json({ error: 'Tab title is required' });
-    }
-    const cleanTitle = String(title).trim();
-    const result = await createMonthlyTab(cleanTitle, Number(openingBalance), Number(advanceReceived), Number(reserveFund));
-    if (result.ok) {
-      tabsCache = null;
-      await appendAudit('Created Monthly Tab', actor, 'admin', `Created sheet tab "${cleanTitle}"`);
-      return res.json({ ok: true, title: cleanTitle });
-    }
-    return res.status(result.permissionRequired ? 403 : 500).json(result);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to create monthly tab' });
-  }
-});
-
-// Serve static production build when present
 const distDir = path.resolve(process.cwd(), 'dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));

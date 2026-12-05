@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
-  ExternalLink,
+  FileSpreadsheet,
   Home,
   Loader2,
   Plus,
   ReceiptText,
-  RefreshCw,
   Shield,
   User,
 } from 'lucide-react';
@@ -16,10 +15,9 @@ import { AnalyticsView } from './components/AnalyticsView';
 import { EntryFormModal } from './components/EntryFormModal';
 import { LedgerView } from './components/LedgerView';
 import { OverviewView } from './components/OverviewView';
-import { DEFAULT_DEVOTEES, SPREADSHEET_URL } from './constants';
-import { AuditLogItem, NavView, ParsedSheetData, QueuedEntry, SheetTabMeta, UserRole } from './types';
-
-const FEATURED_TABS = ['June 25', 'Nov 2026', 'Oct 2026', 'Sep 2026', 'July 2026'];
+import { DEFAULT_DEVOTEES } from './constants';
+import { downloadMonthExcel } from './excelExport';
+import { AuditLogItem, MonthLedger, NavView, UserRole } from './types';
 
 export function App() {
   const [role, setRole] = useState<UserRole>('user');
@@ -27,73 +25,54 @@ export function App() {
   const [view, setView] = useState<NavView>('overview');
   const [addOpen, setAddOpen] = useState(false);
 
-  const [tabs, setTabs] = useState<SheetTabMeta[]>([]);
-  const [activeTab, setActiveTab] = useState<string>('June 25');
-  const [sheetData, setSheetData] = useState<ParsedSheetData | null>(null);
-  const [loadingSheet, setLoadingSheet] = useState(true);
-  const [sheetError, setSheetError] = useState<string | null>(null);
-
-  const [queue, setQueue] = useState<QueuedEntry[]>([]);
-  const [auditLog, setAuditLog] = useState<AuditLogItem[]>([]);
-  const [directUserSync, setDirectUserSync] = useState(false);
+  const [months, setMonths] = useState<Record<string, MonthLedger>>({});
+  const [activeMonthTitle, setActiveMonthTitle] = useState<string>('');
+  const [directUserApprove, setDirectUserApprove] = useState(false);
   const [customPaidBy, setCustomPaidBy] = useState<string[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadStore = useCallback(async () => {
+  const loadBootstrap = useCallback(async () => {
     try {
-      const store = await api.getStore();
-      setQueue(store.queue);
-      setAuditLog(store.auditLog);
-      setDirectUserSync(store.settings.directUserSync);
-      setCustomPaidBy(store.settings.customPaidBy);
-    } catch {
-      // Backend might be initializing
+      const data = await api.bootstrap();
+      setMonths(data.months);
+      setActiveMonthTitle((prev) => (prev && data.months[prev] ? prev : data.activeMonth));
+      setDirectUserApprove(data.settings.directUserApprove);
+      setCustomPaidBy(data.settings.customPaidBy);
+      setAuditLog(data.auditLog);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load local finance database');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  const loadTabsAndActiveSheet = useCallback(
-    async (tabToLoad: string, refresh = false) => {
-      setLoadingSheet(true);
-      setSheetError(null);
-      try {
-        const [{ tabs: fetchedTabs }, parsed] = await Promise.all([
-          api.listSheets(refresh),
-          api.readSheet(tabToLoad, refresh),
-        ]);
-        setTabs(fetchedTabs);
-        setSheetData(parsed);
-      } catch (err: any) {
-        setSheetError(err?.message || 'Failed to load Google Sheet');
-      } finally {
-        setLoadingSheet(false);
-      }
-    },
-    [],
-  );
-
   useEffect(() => {
-    loadTabsAndActiveSheet(activeTab);
-    loadStore();
-  }, [activeTab, loadTabsAndActiveSheet, loadStore]);
+    loadBootstrap();
+  }, [loadBootstrap]);
+
+  const activeMonth = months[activeMonthTitle] || Object.values(months)[0] || null;
+  const monthNames = useMemo(() => Object.keys(months), [months]);
 
   const paidByList = useMemo(() => {
-    const merged = new Set<string>([
-      ...DEFAULT_DEVOTEES,
-      ...(sheetData?.paidByOptions || []),
-      ...customPaidBy,
-    ]);
+    const merged = new Set<string>([...DEFAULT_DEVOTEES, ...customPaidBy]);
+    if (activeMonth) {
+      activeMonth.entries.forEach((e) => {
+        if (e.paidBy) merged.add(e.paidBy);
+      });
+    }
     return Array.from(merged);
-  }, [sheetData, customPaidBy]);
+  }, [customPaidBy, activeMonth]);
 
-  const chipTabs = useMemo(() => {
-    if (tabs.length === 0) return FEATURED_TABS;
-    const available = new Set(tabs.map((t) => t.title));
-    const chips = FEATURED_TABS.filter((t) => available.has(t));
-    if (!chips.includes(activeTab)) chips.unshift(activeTab);
-    return chips.slice(0, 5);
-  }, [tabs, activeTab]);
+  const handleSelectMonth = async (title: string) => {
+    setActiveMonthTitle(title);
+    await api.updateSettings({ activeMonth: title }).catch(() => {});
+  };
 
   const handleSubmitExpense = async (payload: {
-    tabTitle: string;
+    monthTitle: string;
     date: string;
     category: string;
     amount: number;
@@ -101,33 +80,33 @@ export function App() {
     paidBy: string;
     billsAttachment: string;
     comments: string;
-    syncImmediately: boolean;
+    approveImmediately: boolean;
   }) => {
     const { entry } = await api.submitEntry({
       ...payload,
       submittedBy: role === 'admin' ? 'Admin' : currentUser,
       submittedRole: role,
     });
-    await loadStore();
-    if (entry.status === 'synced') {
-      await loadTabsAndActiveSheet(activeTab, true);
-    }
+    await loadBootstrap();
     return entry;
   };
 
   const handleApproveEntry = async (id: string) => {
-    await api.approveEntry(id, 'Admin', true);
-    await Promise.all([loadStore(), loadTabsAndActiveSheet(activeTab, true)]);
+    if (!activeMonth) return;
+    await api.approveEntry(activeMonth.title, id, 'Admin');
+    await loadBootstrap();
   };
 
   const handleRejectEntry = async (id: string, reason: string) => {
-    await api.rejectEntry(id, 'Admin', reason);
-    await loadStore();
+    if (!activeMonth) return;
+    await api.rejectEntry(activeMonth.title, id, 'Admin', reason);
+    await loadBootstrap();
   };
 
   const handleDeleteEntry = async (id: string) => {
-    await api.deleteEntry(id);
-    await loadStore();
+    if (!activeMonth) return;
+    await api.deleteEntry(activeMonth.title, id);
+    await loadBootstrap();
   };
 
   const handleUnlockAdmin = async (pin: string) => {
@@ -148,28 +127,58 @@ export function App() {
     reserveFund: number;
     openingBalance: number;
   }) => {
-    await api.updateFunds(activeTab, { ...payload, actor: 'Admin' });
-    await Promise.all([loadStore(), loadTabsAndActiveSheet(activeTab, true)]);
+    if (!activeMonth) return;
+    await api.updateFunds(activeMonth.title, { ...payload, actor: 'Admin' });
+    await loadBootstrap();
   };
 
-  const handleCreateMonthTab = async (payload: {
+  const handleCreateMonth = async (payload: {
     title: string;
     openingBalance: number;
     advanceReceived: number;
     reserveFund: number;
   }) => {
-    const res = await api.createTab({ ...payload, actor: 'Admin' });
-    await loadStore();
-    setActiveTab(res.title);
-    await loadTabsAndActiveSheet(res.title, true);
+    const res = await api.createMonth({ ...payload, actor: 'Admin' });
+    setActiveMonthTitle(res.month.title);
+    await loadBootstrap();
   };
 
-  const pendingCount = queue.filter((q) => q.status === 'pending' || q.status === 'sync_failed').length;
+  const handleImportTsv = async (rawText: string) => {
+    if (!activeMonth) return 0;
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const rows = lines
+      .map((line) => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        const date = (cols[0] || '').trim();
+        const category = (cols[1] || '').trim();
+        const amount = Number(String(cols[2] || '0').replace(/[₹,\s]/g, ''));
+        const billRaw = String(cols[3] || '').trim().toUpperCase();
+        const bill = billRaw === 'TRUE' || billRaw === 'YES' || billRaw === '1';
+        const paidBy = (cols[5] || cols[4] || 'Other Devotee').trim();
+        const billsAttachment = cols.length >= 8 ? (cols[6] || '').trim() : '';
+        const comments = cols.length >= 8 ? (cols[7] || '').trim() : (cols[6] || '').trim();
+        return { date, category, amount, bill, paidBy, billsAttachment, comments };
+      })
+      .filter((r) => r.category && Number.isFinite(r.amount) && r.amount > 0);
+
+    if (rows.length === 0) {
+      throw new Error('Could not parse any valid rows. Expect columns: Date, Detail, Amount, Bill, AvailBal, PaidBy...');
+    }
+    const res = await api.importRows(activeMonth.title, rows, 'Admin');
+    await loadBootstrap();
+    return res.added;
+  };
+
+  const pendingCount = activeMonth
+    ? activeMonth.entries.filter((e) => e.status === 'pending').length
+    : 0;
 
   return (
-    <div className="dribbble-canvas pb-28">
+    <div className="dribbble-canvas pb-32">
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
-        {/* Top Greeting & Role Bar (Dribbble Left Screen Header) */}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-full bg-white/25 border border-white/40 flex items-center justify-center text-white font-semibold shadow-md">
@@ -184,7 +193,6 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Quick Role Pill Switch */}
             <div className="flex p-1 rounded-full bg-white/18 border border-white/25 text-xs font-medium">
               <button
                 type="button"
@@ -208,70 +216,46 @@ export function App() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => loadTabsAndActiveSheet(activeTab, true)}
-              disabled={loadingSheet}
-              title="Refresh from Google Sheets"
-              className="p-2 rounded-full bg-white/18 hover:bg-white/28 border border-white/25 text-white transition cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loadingSheet ? 'animate-spin' : ''}`} />
-            </button>
-
-            <a
-              href={SPREADSHEET_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3 py-2 rounded-full bg-white/18 hover:bg-white/28 border border-white/25 text-xs font-medium text-white flex items-center gap-1.5 transition"
-            >
-              Google Sheet
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            {activeMonth && (
+              <button
+                type="button"
+                onClick={() => downloadMonthExcel(activeMonth)}
+                className="px-3.5 py-2 rounded-full bg-emerald-500/80 hover:bg-emerald-500 border border-white/25 text-xs font-semibold text-white flex items-center gap-1.5 shadow transition cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                Excel (.xlsx)
+              </button>
+            )}
           </div>
         </header>
 
-        {/* Pill Tab Switcher Chips (Dribbble 3911 / 4523 Account Chips) */}
+        {/* Pill Month Switcher Chips */}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {chipTabs.map((tabName) => {
-            const active = tabName === activeTab;
+          {monthNames.map((mName) => {
+            const active = mName === activeMonth?.title;
             return (
               <button
-                key={tabName}
+                key={mName}
                 type="button"
-                onClick={() => setActiveTab(tabName)}
+                onClick={() => handleSelectMonth(mName)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                   active
                     ? 'bg-white/30 border border-white/60 text-white shadow-md'
                     : 'bg-white/12 border border-white/20 text-white/75 hover:bg-white/20 hover:text-white'
                 }`}
               >
-                {tabName}
+                {mName}
               </button>
             );
           })}
-
-          {tabs.length > 0 && (
-            <select
-              value={activeTab}
-              onChange={(e) => setActiveTab(e.target.value)}
-              aria-label="Select any spreadsheet tab"
-              className="px-3.5 py-1.5 rounded-full bg-white/14 border border-white/25 text-xs text-white focus:outline-none cursor-pointer"
-            >
-              {tabs.map((t) => (
-                <option key={t.id} value={t.title} className="bg-slate-900">
-                  All Tabs: {t.title}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
 
-        {sheetError && (
+        {error && (
           <div className="rounded-2xl bg-rose-500/30 border border-rose-200/40 px-4 py-3 text-xs text-white flex items-center justify-between gap-2">
-            <span>Google Sheets sync error: {sheetError}</span>
+            <span>{error}</span>
             <button
               type="button"
-              onClick={() => loadTabsAndActiveSheet(activeTab, true)}
+              onClick={loadBootstrap}
               className="px-3 py-1 rounded-full bg-white/20 font-semibold cursor-pointer"
             >
               Retry
@@ -279,10 +263,10 @@ export function App() {
           </div>
         )}
 
-        {loadingSheet && !sheetData ? (
+        {loading || !activeMonth ? (
           <div className="glass-dark rounded-[30px] py-20 flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-7 h-7 animate-spin text-purple-200" />
-            <p className="text-sm text-white/80">Connecting to "{activeTab}" on Google Sheets...</p>
+            <p className="text-sm text-white/80">Loading monthly expense ledgers...</p>
           </div>
         ) : (
           <>
@@ -290,9 +274,9 @@ export function App() {
               <OverviewView
                 role={role}
                 currentUser={currentUser}
-                sheetData={sheetData}
-                queue={queue}
+                month={activeMonth}
                 onOpenAdd={() => setAddOpen(true)}
+                onDownloadExcel={() => downloadMonthExcel(activeMonth)}
                 onGoToLedger={() => setView('ledger')}
                 onGoToAdmin={() => setView('admin')}
                 onGoToAnalytics={() => setView('analytics')}
@@ -303,26 +287,25 @@ export function App() {
               <LedgerView
                 role={role}
                 currentUser={currentUser}
-                sheetData={sheetData}
-                queue={queue}
+                month={activeMonth}
+                allMonths={months}
                 paidByList={paidByList}
                 onOpenAdd={() => setAddOpen(true)}
                 onApproveEntry={handleApproveEntry}
+                onDeleteEntry={handleDeleteEntry}
               />
             )}
 
-            {view === 'analytics' && <AnalyticsView sheetData={sheetData} />}
+            {view === 'analytics' && <AnalyticsView month={activeMonth} />}
 
             {view === 'admin' && (
               <AdminConsoleView
                 role={role}
                 currentUser={currentUser}
                 paidByList={paidByList}
-                activeTab={activeTab}
-                sheetData={sheetData}
-                queue={queue}
+                month={activeMonth}
                 auditLog={auditLog}
-                directUserSync={directUserSync}
+                directUserApprove={directUserApprove}
                 onUnlockAdmin={handleUnlockAdmin}
                 onSwitchToUser={(name) => {
                   setCurrentUser(name);
@@ -331,23 +314,32 @@ export function App() {
                 onApproveEntry={handleApproveEntry}
                 onRejectEntry={handleRejectEntry}
                 onDeleteEntry={handleDeleteEntry}
-                onToggleDirectSync={async (val) => {
-                  await api.updateSettings({ directUserSync: val });
-                  await loadStore();
+                onToggleDirectApprove={async (val) => {
+                  await api.updateSettings({ directUserApprove: val });
+                  await loadBootstrap();
                 }}
                 onAddPaidBy={async (name) => {
                   await api.updateSettings({ newPaidBy: name });
-                  await loadStore();
+                  await loadBootstrap();
                 }}
-                onCreateMonthTab={handleCreateMonthTab}
+                onCreateMonth={handleCreateMonth}
                 onUpdateFunds={handleUpdateFunds}
+                onAddAdvance={async (person, amount) => {
+                  await api.addAdvance(activeMonth.title, { person, amount, actor: 'Admin' });
+                  await loadBootstrap();
+                }}
+                onDeleteAdvance={async (id) => {
+                  await api.deleteAdvance(activeMonth.title, id);
+                  await loadBootstrap();
+                }}
+                onImportTsv={handleImportTsv}
               />
             )}
           </>
         )}
       </div>
 
-      {/* Floating Bottom Glass Pill Dock (Dribbble Signature 5-Item Navigation) */}
+      {/* Floating Bottom Glass Pill Dock */}
       <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40">
         <div className="glass-dark rounded-full px-3 py-2 flex items-center gap-2 sm:gap-4 shadow-2xl border border-white/25">
           <button
@@ -372,7 +364,6 @@ export function App() {
             <span className="hidden sm:inline">Ledger</span>
           </button>
 
-          {/* Elevated Royal Purple Center FAB */}
           <button
             type="button"
             onClick={() => setAddOpen(true)}
@@ -411,16 +402,14 @@ export function App() {
         </div>
       </nav>
 
-      {/* Dribbble Electric Violet Quick Expense Entry Modal */}
       <EntryFormModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
         role={role}
         currentUser={currentUser}
-        activeTab={activeTab}
-        sheetData={sheetData}
+        month={activeMonth}
         paidByList={paidByList}
-        directUserSync={directUserSync}
+        directUserApprove={directUserApprove}
         onSubmitExpense={handleSubmitExpense}
         onUpdateFunds={handleUpdateFunds}
       />

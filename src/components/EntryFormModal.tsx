@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { EXPENSE_CATEGORIES, formatINR, getCategoryMeta } from '../constants';
-import { ParsedSheetData, QueuedEntry, UserRole } from '../types';
+import { computeMonthLedger } from '../excelExport';
+import { LedgerEntry, MonthLedger, UserRole } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 
 interface Props {
@@ -20,12 +21,11 @@ interface Props {
   onClose: () => void;
   role: UserRole;
   currentUser: string;
-  activeTab: string;
-  sheetData: ParsedSheetData | null;
+  month: MonthLedger | null;
   paidByList: string[];
-  directUserSync: boolean;
+  directUserApprove: boolean;
   onSubmitExpense: (payload: {
-    tabTitle: string;
+    monthTitle: string;
     date: string;
     category: string;
     amount: number;
@@ -33,8 +33,8 @@ interface Props {
     paidBy: string;
     billsAttachment: string;
     comments: string;
-    syncImmediately: boolean;
-  }) => Promise<QueuedEntry>;
+    approveImmediately: boolean;
+  }) => Promise<LedgerEntry>;
   onUpdateFunds?: (payload: {
     advanceReceived: number;
     reserveFund: number;
@@ -49,10 +49,9 @@ export const EntryFormModal: React.FC<Props> = ({
   onClose,
   role,
   currentUser,
-  activeTab,
-  sheetData,
+  month,
   paidByList,
-  directUserSync,
+  directUserApprove,
   onSubmitExpense,
   onUpdateFunds,
 }) => {
@@ -65,11 +64,15 @@ export const EntryFormModal: React.FC<Props> = ({
   const [billsAttachment, setBillsAttachment] = useState('');
   const [comments, setComments] = useState('');
   const [showKeypad, setShowKeypad] = useState(false);
-  const [syncImmediately, setSyncImmediately] = useState(role === 'admin' || directUserSync);
+  const [approveImmediately, setApproveImmediately] = useState(role === 'admin' || directUserApprove);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const keypadRef = React.useRef<HTMLDivElement | null>(null);
+  const keypadRef = useRef<HTMLDivElement | null>(null);
+
+  const [advInput, setAdvInput] = useState('0');
+  const [resInput, setResInput] = useState('0');
+  const [openInput, setOpenInput] = useState('0');
 
   useEffect(() => {
     if (showKeypad && keypadRef.current) {
@@ -77,35 +80,31 @@ export const EntryFormModal: React.FC<Props> = ({
     }
   }, [showKeypad]);
 
-  // Funds update state (Admin)
-  const [advInput, setAdvInput] = useState('0');
-  const [resInput, setResInput] = useState('0');
-  const [openInput, setOpenInput] = useState('0');
-
   useEffect(() => {
     if (open) {
       setPaidBy(currentUser);
-      setSyncImmediately(role === 'admin' || directUserSync);
+      setApproveImmediately(role === 'admin' || directUserApprove);
       setError(null);
       setSuccessMsg(null);
-      if (sheetData) {
-        setAdvInput(String(sheetData.advanceReceived));
-        setResInput(String(sheetData.reserveFund));
-        setOpenInput(String(sheetData.openingBalance));
+      if (month) {
+        setAdvInput(String(month.advanceReceived));
+        setResInput(String(month.reserveFund));
+        setOpenInput(String(month.openingBalance));
       }
     }
-  }, [open, currentUser, role, directUserSync, sheetData]);
+  }, [open, currentUser, role, directUserApprove, month]);
 
   const catMeta = useMemo(() => getCategoryMeta(category), [category]);
+  const computed = useMemo(() => (month ? computeMonthLedger(month) : null), [month]);
 
   useEffect(() => {
     setBill(catMeta.billRequired === 'Yes');
   }, [catMeta]);
 
-  if (!open) return null;
+  if (!open || !month) return null;
 
   const numericAmount = Number(amountStr) || 0;
-  const projectedBalance = (sheetData?.currentBalance ?? 0) - numericAmount;
+  const projectedBalance = (computed?.currentBalance ?? 0) - numericAmount;
 
   const handleKeyPress = (key: string) => {
     setError(null);
@@ -140,7 +139,7 @@ export const EntryFormModal: React.FC<Props> = ({
           reserveFund: Number(resInput) || 0,
           openingBalance: Number(openInput) || 0,
         });
-        setSuccessMsg(`Updated opening funds on "${activeTab}"`);
+        setSuccessMsg(`Updated opening funds for "${month.title}"`);
       } catch (err: any) {
         setError(err?.message || 'Failed to update funds');
       } finally {
@@ -157,7 +156,7 @@ export const EntryFormModal: React.FC<Props> = ({
     setSubmitting(true);
     try {
       const entry = await onSubmitExpense({
-        tabTitle: activeTab,
+        monthTitle: month.title,
         date,
         category,
         amount: numericAmount,
@@ -165,22 +164,19 @@ export const EntryFormModal: React.FC<Props> = ({
         paidBy,
         billsAttachment,
         comments,
-        syncImmediately,
+        approveImmediately,
       });
 
-      if (entry.status === 'synced') {
-        setSuccessMsg(`Synced to "${activeTab}" (Row ${entry.sheetRowNumber})`);
-      } else if (entry.status === 'sync_failed') {
-        setSuccessMsg(`Saved locally (Sheet sync needs attention: ${entry.syncError || 'retry in Queue'})`);
-      } else {
-        setSuccessMsg('Submitted to Admin Approval Queue!');
-      }
-
+      setSuccessMsg(
+        entry.status === 'approved'
+          ? `Added & approved in "${month.title}" — ready for Excel export!`
+          : 'Submitted to Admin Approval Queue!',
+      );
       setAmountStr('0');
       setComments('');
       setBillsAttachment('');
     } catch (err: any) {
-      setError(err?.message || 'Could not submit expense');
+      setError(err?.message || 'Could not save entry');
     } finally {
       setSubmitting(false);
     }
@@ -189,15 +185,14 @@ export const EntryFormModal: React.FC<Props> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/65 backdrop-blur-md">
       <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-[34px] entry-violet-bg text-white shadow-2xl border border-white/30">
-        {/* Header & Hero Amount Input (Dribbble Right Screen Aesthetic) */}
         <div className="px-6 pt-6 pb-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-[11px] font-semibold tracking-wider uppercase bg-white/18 border border-white/25">
-                {activeTab}
+                {month.title}
               </span>
               <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/15 border border-white/20">
-                {role === 'admin' ? 'Admin Direct / Batch' : 'User Entry'}
+                {role === 'admin' ? 'Admin Mode' : 'User Entry'}
               </span>
             </div>
             <button
@@ -231,7 +226,6 @@ export const EntryFormModal: React.FC<Props> = ({
                 />
               </div>
 
-              {/* Quick chips + Keypad Toggle */}
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 {[50, 100, 250, 500, 1000].map((amt) => (
                   <button
@@ -266,15 +260,13 @@ export const EntryFormModal: React.FC<Props> = ({
                 {formatINR((Number(advInput) || 0) + (Number(resInput) || 0) + (Number(openInput) || 0))}
               </p>
               <p className="text-xs text-white/75 mt-1">
-                Updates cells E1–E3 directly on "{activeTab}"
+                Sets Advance, Reserve & Opening Balance (E1–E3 in Excel export)
               </p>
             </div>
           )}
         </div>
 
-        {/* Frosted Glass Form Card */}
         <form onSubmit={handleSubmit} className="mx-3 sm:mx-5 mb-4 rounded-[28px] entry-inner-glass p-4 sm:p-5 space-y-4">
-          {/* Segmented Control */}
           <div className="flex p-1 rounded-full bg-white/20 border border-white/25">
             <button
               type="button"
@@ -293,19 +285,18 @@ export const EntryFormModal: React.FC<Props> = ({
                   segment === 'funds' ? 'bg-white/40 text-white shadow-sm' : 'text-white/80 hover:text-white'
                 }`}
               >
-                Opening Funds & Advance
+                Opening Funds
               </button>
             ) : (
               <div className="flex-1 py-2 rounded-full text-xs sm:text-sm font-medium text-center text-white/85 flex items-center justify-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5" />
-                {directUserSync ? 'Direct Sheet Sync' : 'Admin Approval Flow'}
+                {directUserApprove ? 'Auto-Approved' : 'Admin Approval Flow'}
               </div>
             )}
           </div>
 
           {segment === 'expense' ? (
             <>
-              {/* 17 Sheet Expense Heads Visual Circle Picker */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-semibold tracking-wider uppercase text-white/85">
@@ -360,7 +351,6 @@ export const EntryFormModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Clean White Pill Inputs matching Dribbble shot */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
@@ -398,7 +388,6 @@ export const EntryFormModal: React.FC<Props> = ({
                 </label>
               </div>
 
-              {/* Bill Toggle + Bills Attachment */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
@@ -448,12 +437,11 @@ export const EntryFormModal: React.FC<Props> = ({
                 <div className="rounded-2xl bg-amber-500/25 border border-amber-200/40 px-3.5 py-2 text-xs text-amber-50 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>
-                    <strong>{category}</strong> usually requires a bill in the sheet. Consider toggling Bill to Yes or noting why in Comments.
+                    <strong>{category}</strong> usually requires a bill in your sheet. Toggle Bill to Yes or note why in Comments.
                   </span>
                 </div>
               )}
 
-              {/* Comments + Quick Note Chips */}
               <div>
                 <div className="flex items-center bg-white rounded-2xl px-3.5 py-2.5 text-[#18191F] shadow-sm">
                   <input
@@ -480,7 +468,6 @@ export const EntryFormModal: React.FC<Props> = ({
                 )}
               </div>
 
-              {/* Admin Direct Sync Switch + Projected Balance */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/15 rounded-2xl px-3.5 py-2.5">
                 <div>
                   <span className="text-white/75">Projected Avail Balance: </span>
@@ -492,54 +479,50 @@ export const EntryFormModal: React.FC<Props> = ({
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
-                      checked={syncImmediately}
-                      onChange={(e) => setSyncImmediately(e.target.checked)}
+                      checked={approveImmediately}
+                      onChange={(e) => setApproveImmediately(e.target.checked)}
                       className="accent-[#6744E4] w-4 h-4 rounded"
                     />
-                    <span className="font-medium">Write directly to Google Sheet</span>
+                    <span className="font-medium">Approve immediately into Ledger</span>
                   </label>
                 )}
               </div>
             </>
           ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="block">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                    Advance Received (E1)
-                  </span>
-                  <input
-                    type="number"
-                    value={advInput}
-                    onChange={(e) => setAdvInput(e.target.value)}
-                    className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
-                  />
-                </label>
-                {sheetData?.schemaType === '8col' && (
-                  <label className="block">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                      Reserve Fund (E2)
-                    </span>
-                    <input
-                      type="number"
-                      value={resInput}
-                      onChange={(e) => setResInput(e.target.value)}
-                      className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
-                    />
-                  </label>
-                )}
-                <label className="block">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                    Opening Balance
-                  </span>
-                  <input
-                    type="number"
-                    value={openInput}
-                    onChange={(e) => setOpenInput(e.target.value)}
-                    className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
-                  />
-                </label>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  Advance Received (E1)
+                </span>
+                <input
+                  type="number"
+                  value={advInput}
+                  onChange={(e) => setAdvInput(e.target.value)}
+                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  Reserve Fund (E2)
+                </span>
+                <input
+                  type="number"
+                  value={resInput}
+                  onChange={(e) => setResInput(e.target.value)}
+                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  Opening Balance (E3)
+                </span>
+                <input
+                  type="number"
+                  value={openInput}
+                  onChange={(e) => setOpenInput(e.target.value)}
+                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                />
+              </label>
             </div>
           )}
 
@@ -563,16 +546,15 @@ export const EntryFormModal: React.FC<Props> = ({
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
             {segment === 'funds'
-              ? 'Save Opening Funds to Sheet'
-              : role === 'admin' && syncImmediately
-                ? 'Add & Sync to Sheet'
-                : directUserSync
-                  ? 'Add & Sync to Sheet'
+              ? 'Save Opening Funds'
+              : role === 'admin' && approveImmediately
+                ? 'Add Expense Entry'
+                : directUserApprove
+                  ? 'Add Expense Entry'
                   : 'Submit Entry for Approval'}
           </button>
         </form>
 
-        {/* Optional Docked Dark Slate Numeric Keypad (Dribbble Right Screen Bottom) */}
         {showKeypad && segment === 'expense' && (
           <div ref={keypadRef} className="bg-[#232329] px-4 py-4 grid grid-cols-3 gap-2.5 border-t border-white/10">
             {KEYPAD_KEYS.map((key) => (

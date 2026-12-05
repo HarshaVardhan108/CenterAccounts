@@ -1,29 +1,28 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, Award, FileCheck2, HandCoins, PieChart } from 'lucide-react';
 import { formatINR, getCategoryMeta } from '../constants';
-import { ParsedSheetData } from '../types';
+import { computeMonthLedger } from '../excelExport';
+import { MonthLedger } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 
 interface Props {
-  sheetData: ParsedSheetData | null;
+  month: MonthLedger;
 }
 
-export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
-  const { headsSorted, devoteeStats, missingBillEntries, billCompliancePct } = useMemo(() => {
-    if (!sheetData) {
-      return { headsSorted: [], devoteeStats: [], missingBillEntries: [], billCompliancePct: 0 };
-    }
-    const heads = [...sheetData.expenseHeads].sort((a, b) => b.amount - a.amount);
+export const AnalyticsView: React.FC<Props> = ({ month }) => {
+  const computed = useMemo(() => computeMonthLedger(month), [month]);
 
+  const { headsSorted, devoteeStats, missingBillEntries, billCompliancePct } = useMemo(() => {
+    const heads = [...computed.expenseHeads].sort((a, b) => b.amount - a.amount);
     const byPerson = new Map<string, { name: string; total: number; count: number; billedCount: number }>();
     const reqSet = new Set(
-      sheetData.expenseHeads.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
+      computed.expenseHeads.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
     );
-    const missing: typeof sheetData.transactions = [];
+    const missing: typeof computed.rows = [];
     let requiredTotal = 0;
     let requiredHasBill = 0;
 
-    for (const tx of sheetData.transactions) {
+    for (const tx of computed.rows) {
       const person = tx.paidBy || 'Unassigned';
       const entry = byPerson.get(person) || { name: person, total: 0, count: 0, billedCount: 0 };
       entry.total += tx.amount;
@@ -46,20 +45,19 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
       missingBillEntries: missing,
       billCompliancePct: compliance,
     };
-  }, [sheetData]);
+  }, [computed]);
 
-  const totalSpent = sheetData?.totalSpent || 1;
+  const totalSpent = computed.totalSpent || 1;
 
   return (
     <div className="space-y-5">
-      {/* Top Stat Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bento-indigo rounded-[26px] p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-white/80">Total Expense Heads</span>
             <PieChart className="w-4 h-4 text-white/80" />
           </div>
-          <p className="mt-2 text-3xl font-light">{sheetData ? formatINR(sheetData.totalSpent) : '—'}</p>
+          <p className="mt-2 text-3xl font-light">{formatINR(computed.totalSpent)}</p>
           <p className="mt-1 text-xs text-white/75">
             Across {headsSorted.filter((h) => h.amount > 0).length} active categories
           </p>
@@ -72,7 +70,7 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
           </div>
           <p className="mt-2 text-3xl font-light">{billCompliancePct}%</p>
           <p className="mt-1 text-xs text-white/75">
-            {missingBillEntries.length} bill-required entries still unmarked
+            {missingBillEntries.length} bill-required entries unmarked
           </p>
         </div>
 
@@ -81,25 +79,20 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
             <span className="text-xs font-medium text-white/80">Advances Given Out</span>
             <HandCoins className="w-4 h-4 text-white/80" />
           </div>
-          <p className="mt-2 text-3xl font-light">
-            {sheetData ? formatINR(sheetData.totalAdvanceGiven) : '—'}
-          </p>
+          <p className="mt-2 text-3xl font-light">{formatINR(computed.totalAdvanceGiven)}</p>
           <p className="mt-1 text-xs text-white/75">
-            {sheetData?.advancesGiven.length
-              ? sheetData.advancesGiven.map((a) => `${a.person}: ${formatINR(a.amount)}`).join(', ')
-              : 'No advance rows recorded on this tab'}
+            {month.advancesGiven.length
+              ? month.advancesGiven.map((a) => `${a.person}: ${formatINR(a.amount)}`).join(', ')
+              : 'No advance rows recorded for this month'}
           </p>
         </div>
       </div>
 
-      {/* 17 Expense Heads Breakdown + Paid By Leaderboard */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-dark rounded-[28px] p-5 sm:p-6">
-          <h3 className="text-base font-medium text-white">
-            Expense Heads Summary (Sheet Cols K–M)
-          </h3>
+          <h3 className="text-base font-medium text-white">Expense Heads Summary (Excel Cols K–M)</h3>
           <p className="text-xs text-white/65 mt-0.5">
-            Live totals per category with sheet bill policy
+            Matches SUMIF breakdown exported in {month.title}.xlsx
           </p>
           <div className="mt-4 space-y-3 max-h-[460px] overflow-y-auto pr-1">
             {headsSorted.map((head) => {
@@ -144,7 +137,6 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
         </div>
 
         <div className="space-y-4">
-          {/* Paid By Breakdown */}
           <div className="glass-dark rounded-[28px] p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <div>
@@ -154,31 +146,34 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
               <Award className="w-5 h-5 text-purple-300" />
             </div>
             <div className="mt-4 space-y-2.5 max-h-[230px] overflow-y-auto pr-1">
-              {devoteeStats.map((person) => (
-                <div
-                  key={person.name}
-                  className="flex items-center justify-between rounded-2xl bg-white/8 border border-white/12 px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-white">{person.name}</p>
-                    <p className="text-white/60">
-                      {person.count} entries • {person.billedCount}/{person.count} bills
-                    </p>
+              {devoteeStats.length === 0 ? (
+                <p className="text-xs text-white/55 py-6 text-center">No approved entries yet.</p>
+              ) : (
+                devoteeStats.map((person) => (
+                  <div
+                    key={person.name}
+                    className="flex items-center justify-between rounded-2xl bg-white/8 border border-white/12 px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-white">{person.name}</p>
+                      <p className="text-white/60">
+                        {person.count} entries • {person.billedCount}/{person.count} bills
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold text-white">{formatINR(person.total)}</span>
                   </div>
-                  <span className="text-sm font-semibold text-white">{formatINR(person.total)}</span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
-          {/* Missing Required Bills Audit */}
           <div className="glass-dark rounded-[28px] p-5 sm:p-6">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-300" />
               <h3 className="text-base font-medium text-white">Missing Required Bills Audit</h3>
             </div>
             <p className="text-xs text-white/65 mt-0.5">
-              Entries where sheet Expense Head specifies Bill = Yes, but Bill - Yes/No is FALSE
+              Entries where Expense Head specifies Bill = Yes, but Bill - Yes/No is FALSE
             </p>
             <div className="mt-3 space-y-2 max-h-[190px] overflow-y-auto pr-1">
               {missingBillEntries.length === 0 ? (
@@ -188,7 +183,7 @@ export const AnalyticsView: React.FC<Props> = ({ sheetData }) => {
               ) : (
                 missingBillEntries.map((tx) => (
                   <div
-                    key={`${tx.rowNumber}-${tx.category}`}
+                    key={tx.id}
                     className="flex items-center justify-between rounded-2xl bg-amber-500/12 border border-amber-300/25 px-3.5 py-2 text-xs"
                   >
                     <div>

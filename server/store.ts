@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export type EntryStatus = 'pending' | 'approved' | 'rejected' | 'synced' | 'sync_failed';
+export type UserRole = 'user' | 'admin';
+export type EntryStatus = 'pending' | 'approved' | 'rejected';
 
-export interface QueuedEntry {
+export interface LedgerEntry {
   id: string;
-  tabTitle: string;
   date: string;
   category: string;
   amount: number;
@@ -14,80 +14,130 @@ export interface QueuedEntry {
   billsAttachment: string;
   comments: string;
   submittedBy: string;
-  submittedRole: 'user' | 'admin';
+  submittedRole: UserRole;
   status: EntryStatus;
-  sheetRowNumber?: number;
-  syncError?: string;
   createdAt: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  rejectReason?: string;
+}
+
+export interface AdvanceGivenItem {
+  id: string;
+  person: string;
+  amount: number;
+}
+
+export interface MonthLedger {
+  title: string;
+  advanceReceived: number;
+  reserveFund: number;
+  openingBalance: number;
+  entries: LedgerEntry[];
+  advancesGiven: AdvanceGivenItem[];
 }
 
 export interface AuditLogItem {
   id: string;
   action: string;
   actor: string;
-  role: 'user' | 'admin';
+  role: UserRole;
   details: string;
   timestamp: string;
 }
 
 export interface AppSettings {
   adminPin: string;
-  directUserSync: boolean;
-  defaultTab: string;
+  directUserApprove: boolean;
   customPaidBy: string[];
 }
 
-export interface AppStoreData {
-  queue: QueuedEntry[];
-  auditLog: AuditLogItem[];
+export interface FinanceDb {
+  activeMonth: string;
+  months: Record<string, MonthLedger>;
   settings: AppSettings;
+  auditLog: AuditLogItem[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
-const STORE_PATH = path.join(DATA_DIR, 'app-store.json');
+const DB_PATH = path.join(DATA_DIR, 'finance-db.json');
 
-const DEFAULT_STORE: AppStoreData = {
-  queue: [],
-  auditLog: [],
-  settings: {
-    adminPin: '1080',
-    directUserSync: false,
-    defaultTab: 'Nov 2026',
-    customPaidBy: [],
-  },
-};
+function getCurrentMonthTitle(): string {
+  const now = new Date();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[now.getMonth()]} ${now.getFullYear()}`;
+}
 
-export async function readStore(): Promise<AppStoreData> {
+export function formatSheetDate(inputDate: string): string {
+  const trimmed = inputDate.trim();
+  if (/^\d{1,2}-[A-Za-z]{3}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${parsed.getDate()}-${months[parsed.getMonth()]}`;
+}
+
+function createDefaultDb(): FinanceDb {
+  const currentMonth = getCurrentMonthTitle();
+  return {
+    activeMonth: currentMonth,
+    months: {
+      [currentMonth]: {
+        title: currentMonth,
+        advanceReceived: 0,
+        reserveFund: 0,
+        openingBalance: 0,
+        entries: [],
+        advancesGiven: [],
+      },
+    },
+    settings: {
+      adminPin: '1080',
+      directUserApprove: false,
+      customPaidBy: [],
+    },
+    auditLog: [],
+  };
+}
+
+export async function readDb(): Promise<FinanceDb> {
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await fs.readFile(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw);
+    const def = createDefaultDb();
+    const months: Record<string, MonthLedger> =
+      parsed.months && typeof parsed.months === 'object' && Object.keys(parsed.months).length > 0
+        ? parsed.months
+        : def.months;
+    const activeMonth =
+      parsed.activeMonth && months[parsed.activeMonth] ? parsed.activeMonth : Object.keys(months)[0];
+
     return {
-      queue: Array.isArray(parsed.queue) ? parsed.queue : [],
+      activeMonth,
+      months,
+      settings: { ...def.settings, ...(parsed.settings || {}) },
       auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
-      settings: { ...DEFAULT_STORE.settings, ...(parsed.settings || {}) },
     };
   } catch {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(STORE_PATH, JSON.stringify(DEFAULT_STORE, null, 2), 'utf8');
-    return structuredClone(DEFAULT_STORE);
+    const def = createDefaultDb();
+    await writeDb(def);
+    return def;
   }
 }
 
-export async function writeStore(data: AppStoreData): Promise<void> {
+export async function writeDb(db: FinanceDb): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+  await fs.writeFile(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
 }
 
-export async function appendAudit(
+export function appendAuditToDb(
+  db: FinanceDb,
   action: string,
   actor: string,
-  role: 'user' | 'admin',
+  role: UserRole,
   details: string,
-): Promise<void> {
-  const store = await readStore();
-  store.auditLog.unshift({
+): void {
+  db.auditLog.unshift({
     id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     action,
     actor,
@@ -95,6 +145,5 @@ export async function appendAudit(
     details,
     timestamp: new Date().toISOString(),
   });
-  store.auditLog = store.auditLog.slice(0, 120);
-  await writeStore(store);
+  db.auditLog = db.auditLog.slice(0, 150);
 }

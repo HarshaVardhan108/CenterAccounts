@@ -2,23 +2,22 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
-  CheckCircle2,
   Clock,
   FileCheck2,
-  Receipt,
-  RefreshCw,
+  FileSpreadsheet,
   Wallet,
 } from 'lucide-react';
 import { formatINR, getCategoryMeta } from '../constants';
-import { ParsedSheetData, QueuedEntry, UserRole } from '../types';
+import { computeMonthLedger } from '../excelExport';
+import { MonthLedger, UserRole } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 
 interface Props {
   role: UserRole;
   currentUser: string;
-  sheetData: ParsedSheetData | null;
-  queue: QueuedEntry[];
+  month: MonthLedger;
   onOpenAdd: () => void;
+  onDownloadExcel: () => void;
   onGoToLedger: () => void;
   onGoToAdmin: () => void;
   onGoToAnalytics: () => void;
@@ -29,78 +28,71 @@ const BAR_COLORS = ['#6D4AFF', '#9D8BF5', '#EAEAF0', '#E879F9', '#38BDF8'];
 export const OverviewView: React.FC<Props> = ({
   role,
   currentUser,
-  sheetData,
-  queue,
+  month,
   onOpenAdd,
+  onDownloadExcel,
   onGoToLedger,
   onGoToAdmin,
   onGoToAnalytics,
 }) => {
   const [filterScope, setFilterScope] = useState<'all' | 'mine' | 'nobill'>('all');
 
-  const pendingQueue = useMemo(() => queue.filter((q) => q.status === 'pending' || q.status === 'sync_failed'), [queue]);
+  const computed = useMemo(() => computeMonthLedger(month), [month]);
 
-  const topCategories = useMemo(() => {
-    if (!sheetData) return [];
-    return [...sheetData.expenseHeads]
-      .filter((h) => h.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 5);
-  }, [sheetData]);
+  const topCategories = useMemo(
+    () => [...computed.expenseHeads].filter((h) => h.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 5),
+    [computed],
+  );
 
   const missingRequiredBillsCount = useMemo(() => {
-    if (!sheetData) return 0;
     const reqSet = new Set(
-      sheetData.expenseHeads.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
+      computed.expenseHeads.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
     );
-    return sheetData.transactions.filter((t) => reqSet.has(t.category.toLowerCase()) && !t.bill).length;
-  }, [sheetData]);
+    return computed.rows.filter((t) => reqSet.has(t.category.toLowerCase()) && !t.bill).length;
+  }, [computed]);
 
   const recentTransactions = useMemo(() => {
-    if (!sheetData) return [];
-    let list = [...sheetData.transactions].reverse();
+    let list = [...computed.rows].reverse();
     if (filterScope === 'mine') {
       list = list.filter((t) => t.paidBy.toLowerCase() === currentUser.toLowerCase());
     } else if (filterScope === 'nobill') {
       list = list.filter((t) => !t.bill);
     }
     return list.slice(0, 8);
-  }, [sheetData, filterScope, currentUser]);
+  }, [computed.rows, filterScope, currentUser]);
 
   const visibleTotal = recentTransactions.reduce((s, t) => s + t.amount, 0);
   const totalTop = topCategories.reduce((s, c) => s + c.amount, 0) || 1;
 
   return (
     <div className="space-y-5">
-      {/* Hero Balance (Dribbble Left Screen Top) */}
       <div className="text-center pt-1 pb-2">
         <p className="text-xs uppercase tracking-[0.2em] text-white/75 font-medium">
-          {sheetData?.tabTitle || 'Loading'} • Available Balance
+          {month.title} • Available Balance
         </p>
         <h2 className="mt-1.5 text-4xl sm:text-6xl font-light tracking-tight text-white">
-          {sheetData ? formatINR(sheetData.currentBalance) : '—'}
+          {formatINR(computed.currentBalance)}
         </h2>
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs text-white/85">
           <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Total Funds: <strong>{sheetData ? formatINR(sheetData.totalFunds) : '—'}</strong>
+            Total Funds: <strong>{formatINR(computed.totalFunds)}</strong>
           </span>
           <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Advance: <strong>{sheetData ? formatINR(sheetData.advanceReceived) : '—'}</strong>
+            Advance: <strong>{formatINR(month.advanceReceived)}</strong>
           </span>
           <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Opening: <strong>{sheetData ? formatINR(sheetData.openingBalance) : '—'}</strong>
+            Opening: <strong>{formatINR(month.openingBalance)}</strong>
           </span>
-          {sheetData && sheetData.reserveFund > 0 && (
+          {month.reserveFund > 0 && (
             <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-              Reserve: <strong>{formatINR(sheetData.reserveFund)}</strong>
+              Reserve: <strong>{formatINR(month.reserveFund)}</strong>
             </span>
           )}
         </div>
       </div>
 
-      {/* 2-Column Vibrant Gradient Bento Cards (Dribbble Signature) */}
+      {/* 2-Column Vibrant Gradient Bento Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Left Bento Card: Indigo-Periwinkle */}
         <div className="bento-indigo rounded-[28px] p-5 sm:p-6 flex flex-col justify-between min-h-[168px]">
           <div className="flex items-start justify-between">
             <div className="w-11 h-11 rounded-2xl bg-teal-400/25 border border-white/30 flex items-center justify-center text-teal-100 shadow-inner">
@@ -119,10 +111,10 @@ export const OverviewView: React.FC<Props> = ({
             <p className="text-xs text-white/80 font-medium">Total Monthly Expenses</p>
             <div className="mt-0.5 flex items-baseline justify-between gap-2">
               <span className="text-2xl sm:text-3xl font-normal tracking-tight">
-                {sheetData ? formatINR(sheetData.totalSpent) : '—'}
+                {formatINR(computed.totalSpent)}
               </span>
               <span className="text-[11px] uppercase tracking-wider font-semibold text-white/90">
-                ↗ {sheetData?.transactions.length ?? 0} ENTRIES
+                ↗ {computed.rows.length} ENTRIES
               </span>
             </div>
             {topCategories[0] && (
@@ -133,27 +125,28 @@ export const OverviewView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Right Bento Card: Magenta-Orchid */}
         <div className="bento-orchid rounded-[28px] p-5 sm:p-6 flex flex-col justify-between min-h-[168px]">
           <div className="flex items-start justify-between">
             <div className="w-11 h-11 rounded-2xl bg-white/20 border border-white/35 flex items-center justify-center text-white">
-              <RefreshCw className="w-5 h-5" />
+              <FileSpreadsheet className="w-5 h-5" />
             </div>
             <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-white/20 border border-white/25">
-              {role === 'admin' ? `${pendingQueue.length} Pending` : `${missingRequiredBillsCount} Missing Bills`}
+              {role === 'admin'
+                ? `${computed.pendingEntries.length} Pending`
+                : `${missingRequiredBillsCount} Missing Bills`}
             </span>
           </div>
           <div className="mt-4 flex items-end justify-between gap-3">
             <div>
               <p className="text-xs text-white/85 font-medium">
-                {role === 'admin' ? 'Approval & Sync Queue' : 'Quick Sheet Entry'}
+                {role === 'admin' && computed.pendingEntries.length > 0
+                  ? 'Approval Queue'
+                  : 'Monthly Excel Export'}
               </p>
               <p className="mt-0.5 text-xl sm:text-2xl font-normal tracking-tight">
-                {role === 'admin'
-                  ? pendingQueue.length > 0
-                    ? `${pendingQueue.length} Awaiting Review`
-                    : 'All Entries Synced'
-                  : `Log as ${currentUser}`}
+                {role === 'admin' && computed.pendingEntries.length > 0
+                  ? `${computed.pendingEntries.length} Awaiting Review`
+                  : `${month.title}.xlsx Ready`}
               </p>
               <p className="mt-1 text-xs text-white/80">
                 {missingRequiredBillsCount} entries missing required bills
@@ -161,16 +154,20 @@ export const OverviewView: React.FC<Props> = ({
             </div>
             <button
               type="button"
-              onClick={role === 'admin' ? onGoToAdmin : onOpenAdd}
+              onClick={
+                role === 'admin' && computed.pendingEntries.length > 0
+                  ? onGoToAdmin
+                  : onDownloadExcel
+              }
               className="shrink-0 px-5 py-2.5 rounded-full bg-[#5E45DE] hover:bg-[#4f37cb] text-white text-sm font-semibold shadow-lg transition cursor-pointer"
             >
-              {role === 'admin' ? 'Review' : '+ Add'}
+              {role === 'admin' && computed.pendingEntries.length > 0 ? 'Review' : 'Excel'}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Smoky Dark-Tinted Glass Transactions Card + Segmented Progress Bar */}
+      {/* Smoky Dark-Tinted Glass Transactions Card */}
       <div className="glass-dark rounded-[30px] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -181,7 +178,7 @@ export const OverviewView: React.FC<Props> = ({
               </span>
               <span className="text-xs text-white/65">
                 {filterScope === 'all'
-                  ? 'Latest 8 entries'
+                  ? 'Latest 8 approved entries'
                   : filterScope === 'mine'
                     ? `Filtered: ${currentUser}`
                     : 'No Bill Attached'}
@@ -209,7 +206,6 @@ export const OverviewView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Horizontal Segmented Pill Progress Bar (Dribbble Shot) */}
         {topCategories.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center gap-1.5 h-3 w-full">
@@ -239,14 +235,13 @@ export const OverviewView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Pending / Local Queue Banner */}
-        {pendingQueue.length > 0 && (
+        {computed.pendingEntries.length > 0 && (
           <div className="mt-4 rounded-2xl bg-[#6D4AFF]/25 border border-white/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs">
               <Clock className="w-4 h-4 text-purple-200" />
               <span>
-                <strong>{pendingQueue.length}</strong> newly submitted{' '}
-                {pendingQueue.length === 1 ? 'entry is' : 'entries are'} queued for Google Sheets sync.
+                <strong>{computed.pendingEntries.length}</strong>{' '}
+                {computed.pendingEntries.length === 1 ? 'entry is' : 'entries are'} awaiting Admin approval.
               </span>
             </div>
             <button
@@ -259,25 +254,27 @@ export const OverviewView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Transaction List */}
         <div className="mt-5 divide-y divide-white/10">
           {recentTransactions.length === 0 ? (
-            <div className="py-10 text-center text-sm text-white/65">
-              No transactions match this filter on "{sheetData?.tabTitle}".
+            <div className="pt-4 pb-10 text-center space-y-2.5">
+              <p className="text-sm text-white/70">
+                No entries yet in <strong>{month.title}</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenAdd}
+                className="px-4 py-2 rounded-full bg-[#6D4AFF] hover:bg-[#5b38e6] text-xs font-semibold transition cursor-pointer"
+              >
+                + Add First Expense
+              </button>
             </div>
           ) : (
             recentTransactions.map((tx) => {
               const meta = getCategoryMeta(tx.category);
               return (
-                <div
-                  key={`${tx.rowNumber}-${tx.date}-${tx.amount}`}
-                  className="py-3.5 flex items-center justify-between gap-3"
-                >
+                <div key={tx.id} className="py-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div
-                      className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center shrink-0"
-                      style={{ color: '#fff' }}
-                    >
+                    <div className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center shrink-0 text-white">
                       <CategoryIcon iconKey={meta.iconKey} className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">

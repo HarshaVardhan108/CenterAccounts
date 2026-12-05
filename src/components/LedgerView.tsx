@@ -1,59 +1,69 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   FileCheck2,
+  FileSpreadsheet,
   Filter,
   Plus,
   Search,
+  Trash2,
 } from 'lucide-react';
-import { formatINR, getCategoryMeta } from '../constants';
-import { ParsedSheetData, QueuedEntry, UserRole } from '../types';
+import { EXPENSE_CATEGORIES, formatINR, getCategoryMeta } from '../constants';
+import {
+  buildPasteRowsTsv,
+  computeMonthLedger,
+  downloadAllMonthsExcel,
+  downloadMonthExcel,
+} from '../excelExport';
+import { MonthLedger, UserRole } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 
 interface Props {
   role: UserRole;
   currentUser: string;
-  sheetData: ParsedSheetData | null;
-  queue: QueuedEntry[];
+  month: MonthLedger;
+  allMonths: Record<string, MonthLedger>;
   paidByList: string[];
   onOpenAdd: () => void;
   onApproveEntry: (id: string) => Promise<void>;
+  onDeleteEntry: (id: string) => Promise<void>;
 }
 
 export const LedgerView: React.FC<Props> = ({
   role,
   currentUser,
-  sheetData,
-  queue,
+  month,
+  allMonths,
   paidByList,
   onOpenAdd,
   onApproveEntry,
+  onDeleteEntry,
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [paidByFilter, setPaidByFilter] = useState('ALL');
   const [billFilter, setBillFilter] = useState<'all' | 'yes' | 'no' | 'missing_req'>('all');
+  const [copied, setCopied] = useState(false);
 
-  const reqBillSet = useMemo(() => {
-    if (!sheetData) return new Set<string>();
-    return new Set(
-      sheetData.expenseHeads.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
-    );
-  }, [sheetData]);
+  const computed = useMemo(() => computeMonthLedger(month), [month]);
 
-  const tabQueued = useMemo(() => {
-    if (!sheetData) return [];
-    return queue.filter((q) => q.tabTitle === sheetData.tabTitle && q.status !== 'synced');
-  }, [queue, sheetData]);
+  const reqBillSet = useMemo(
+    () =>
+      new Set(
+        EXPENSE_CATEGORIES.filter((h) => h.billRequired === 'Yes').map((h) => h.name.toLowerCase()),
+      ),
+    [],
+  );
 
   const filtered = useMemo(() => {
-    if (!sheetData) return [];
     const q = search.trim().toLowerCase();
-    return [...sheetData.transactions].reverse().filter((tx) => {
+    return [...computed.rows].reverse().filter((tx) => {
       if (categoryFilter !== 'ALL' && tx.category !== categoryFilter) return false;
       if (paidByFilter !== 'ALL' && tx.paidBy !== paidByFilter) return false;
       if (billFilter === 'yes' && !tx.bill) return false;
@@ -65,14 +75,20 @@ export const LedgerView: React.FC<Props> = ({
       }
       return true;
     });
-  }, [sheetData, search, categoryFilter, paidByFilter, billFilter, reqBillSet]);
+  }, [computed.rows, search, categoryFilter, paidByFilter, billFilter, reqBillSet]);
 
   const filteredTotal = filtered.reduce((s, t) => s + t.amount, 0);
 
+  const handleCopyForSheets = async () => {
+    const tsv = buildPasteRowsTsv(month);
+    if (!tsv) return;
+    await navigator.clipboard.writeText(tsv);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
   const exportCsv = () => {
-    if (!sheetData) return;
     const headers = [
-      'Row',
       'Date',
       'Detail of the Expense',
       'Amount',
@@ -82,8 +98,7 @@ export const LedgerView: React.FC<Props> = ({
       'Bills Attachment',
       'Comments',
     ];
-    const rows = filtered.map((t) => [
-      t.rowNumber,
+    const rows = [...computed.rows].map((t) => [
       t.date,
       t.category,
       t.amount,
@@ -100,7 +115,7 @@ export const LedgerView: React.FC<Props> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${sheetData.tabTitle.replace(/\s+/g, '_')}_ledger.csv`;
+    a.download = `${month.title.replace(/\s+/g, '_')}_ledger.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -108,30 +123,46 @@ export const LedgerView: React.FC<Props> = ({
   return (
     <div className="space-y-4">
       <div className="glass-dark rounded-[30px] p-5 sm:p-6">
-        {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-medium text-white">
-              Sheet Ledger • {sheetData?.tabTitle || '—'}
-            </h2>
+            <h2 className="text-xl font-medium text-white">Ledger • {month.title}</h2>
             <p className="text-xs text-white/70 mt-0.5">
-              Showing {filtered.length} entries • Filtered Total:{' '}
+              Showing {filtered.length} approved entries • Filtered Total:{' '}
               <strong className="text-white">{formatINR(filteredTotal)}</strong>
-              {sheetData && (
-                <span className="ml-2 text-white/60">
-                  (Next empty sheet row: #{sheetData.firstEmptyRowNumber})
-                </span>
-              )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={exportCsv}
+              onClick={() => downloadMonthExcel(month)}
+              className="px-3.5 py-2 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow transition cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Download {month.title}.xlsx
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadAllMonthsExcel(allMonths)}
               className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Export CSV
+              All Months .xlsx
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyForSheets}
+              className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copied Rows!' : 'Copy for Sheets'}
+            </button>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="px-3 py-2 rounded-full bg-white/12 hover:bg-white/22 border border-white/20 text-xs font-medium transition cursor-pointer"
+            >
+              CSV
             </button>
             <button
               type="button"
@@ -163,7 +194,7 @@ export const LedgerView: React.FC<Props> = ({
             className="bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none cursor-pointer"
           >
             <option value="ALL" className="bg-slate-900">All Expense Heads</option>
-            {sheetData?.expenseHeads.map((h) => (
+            {EXPENSE_CATEGORIES.map((h) => (
               <option key={h.name} value={h.name} className="bg-slate-900">
                 {h.name}
               </option>
@@ -198,13 +229,13 @@ export const LedgerView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Queued Entries for this Tab */}
-        {tabQueued.length > 0 && (
+        {/* Pending Queue Banner */}
+        {computed.pendingEntries.length > 0 && (
           <div className="mt-4 space-y-2">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-purple-200">
-              Pending / Local Queue on {sheetData?.tabTitle}
+              Pending Approval on {month.title}
             </p>
-            {tabQueued.map((item) => (
+            {computed.pendingEntries.map((item) => (
               <div
                 key={item.id}
                 className="rounded-2xl bg-[#6D4AFF]/20 border border-purple-300/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -221,26 +252,20 @@ export const LedgerView: React.FC<Props> = ({
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 uppercase text-[10px] font-semibold">
-                    {item.status}
-                  </span>
-                  {role === 'admin' && item.status !== 'rejected' && (
-                    <button
-                      type="button"
-                      onClick={() => onApproveEntry(item.id)}
-                      className="px-3 py-1 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
-                    >
-                      Approve & Sync
-                    </button>
-                  )}
-                </div>
+                {role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => onApproveEntry(item.id)}
+                    className="px-3 py-1 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
+                  >
+                    Approve Entry
+                  </button>
+                )}
               </div>
             ))}
           </div>
         )}
 
-        {/* Ledger Table */}
         <div className="mt-5 overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
@@ -252,14 +277,15 @@ export const LedgerView: React.FC<Props> = ({
                 <th className="py-3 px-3 font-medium text-center">Bill</th>
                 <th className="py-3 pr-3 font-medium text-right">Avail Balance</th>
                 <th className="py-3 pr-3 font-medium">Paid By</th>
-                <th className="py-3 font-medium">Comments / Attachment</th>
+                <th className="py-3 pr-3 font-medium">Comments / Attachment</th>
+                {role === 'admin' && <th className="py-3 font-medium text-right">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-white/65">
-                    No matching ledger rows found.
+                  <td colSpan={role === 'admin' ? 9 : 8} className="py-10 text-center text-white/65">
+                    No entries recorded yet for {month.title}.
                   </td>
                 </tr>
               ) : (
@@ -268,10 +294,7 @@ export const LedgerView: React.FC<Props> = ({
                   const missingReq = !tx.bill && reqBillSet.has(tx.category.toLowerCase());
                   const isMine = tx.paidBy.toLowerCase() === currentUser.toLowerCase();
                   return (
-                    <tr
-                      key={`${tx.rowNumber}-${tx.date}-${tx.amount}`}
-                      className={`hover:bg-white/8 transition ${isMine ? 'bg-white/[0.03]' : ''}`}
-                    >
+                    <tr key={tx.id} className={`hover:bg-white/8 transition ${isMine ? 'bg-white/[0.03]' : ''}`}>
                       <td className="py-3 pr-3 text-white/50 font-mono text-xs">#{tx.rowNumber}</td>
                       <td className="py-3 pr-3 whitespace-nowrap text-white/90">{tx.date}</td>
                       <td className="py-3 pr-3">
@@ -312,11 +335,11 @@ export const LedgerView: React.FC<Props> = ({
                           {tx.paidBy || '—'}
                         </span>
                       </td>
-                      <td className="py-3 text-white/75 max-w-[260px]">
+                      <td className="py-3 pr-3 text-white/75 max-w-[260px]">
                         <div className="flex items-center gap-2 flex-wrap">
                           {tx.comments && <span className="truncate">{tx.comments}</span>}
-                          {tx.billsAttachment && (
-                            tx.billsAttachment.startsWith('http') ? (
+                          {tx.billsAttachment &&
+                            (tx.billsAttachment.startsWith('http') ? (
                               <a
                                 href={tx.billsAttachment}
                                 target="_blank"
@@ -331,11 +354,22 @@ export const LedgerView: React.FC<Props> = ({
                               <span className="px-2 py-0.5 rounded-full bg-white/12 text-[11px]">
                                 {tx.billsAttachment}
                               </span>
-                            )
-                          )}
+                            ))}
                           {!tx.comments && !tx.billsAttachment && <span className="text-white/35">—</span>}
                         </div>
                       </td>
+                      {role === 'admin' && (
+                        <td className="py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => onDeleteEntry(tx.id)}
+                            title="Delete entry"
+                            className="p-1.5 rounded-full bg-white/10 hover:bg-rose-500/60 text-white/75 hover:text-white transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

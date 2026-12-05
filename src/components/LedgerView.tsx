@@ -28,7 +28,7 @@ interface Props {
   role: UserRole;
   currentUser: string;
   month: MonthLedger;
-  allMonths: Record<string, MonthLedger>;
+  visibleMonths: Record<string, MonthLedger>;
   paidByList: string[];
   onOpenAdd: () => void;
   onApproveEntry: (id: string) => Promise<void>;
@@ -39,7 +39,7 @@ export const LedgerView: React.FC<Props> = ({
   role,
   currentUser,
   month,
-  allMonths,
+  visibleMonths,
   paidByList,
   onOpenAdd,
   onApproveEntry,
@@ -143,11 +143,11 @@ export const LedgerView: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => downloadAllMonthsExcel(allMonths)}
+              onClick={() => downloadAllMonthsExcel(visibleMonths)}
               className="px-3.5 py-2.5 sm:py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              All Months .xlsx
+              2 Months .xlsx
             </button>
             <button
               type="button"

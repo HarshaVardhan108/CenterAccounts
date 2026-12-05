@@ -25,20 +25,33 @@ class FinanceStore
         return date('j-M', $ts);
     }
 
+    private function emptyMonth(string $title): array
+    {
+        return [
+            'title' => $title,
+            'advanceReceived' => 0,
+            'reserveFund' => 0,
+            'openingBalance' => 0,
+            'entries' => [],
+            'advancesGiven' => [],
+        ];
+    }
+
+    private function getCurrentAndPrevTitles(): array
+    {
+        $current = date('M Y');
+        $prev = date('M Y', strtotime('first day of last month'));
+        return [$current, $prev];
+    }
+
     private function defaultDb(): array
     {
-        $currentMonth = date('M Y');
+        [$currentMonth, $previousMonth] = $this->getCurrentAndPrevTitles();
         return [
             'activeMonth' => $currentMonth,
             'months' => [
-                $currentMonth => [
-                    'title' => $currentMonth,
-                    'advanceReceived' => 0,
-                    'reserveFund' => 0,
-                    'openingBalance' => 0,
-                    'entries' => [],
-                    'advancesGiven' => [],
-                ],
+                $previousMonth => $this->emptyMonth($previousMonth),
+                $currentMonth => $this->emptyMonth($currentMonth),
             ],
             'settings' => [
                 'adminPin' => $this->defaultPin,
@@ -68,19 +81,33 @@ class FinanceStore
         if (!is_array($parsed)) return $this->defaultDb();
 
         $def = $this->defaultDb();
-        $months = (is_array($parsed['months'] ?? null) && count($parsed['months']) > 0)
-            ? $parsed['months']
-            : $def['months'];
-        $active = (!empty($parsed['activeMonth']) && isset($months[$parsed['activeMonth']]))
-            ? $parsed['activeMonth']
-            : array_key_first($months);
+        [$currentMonth, $previousMonth] = $this->getCurrentAndPrevTitles();
+        $months = is_array($parsed['months'] ?? null) ? $parsed['months'] : [];
 
-        return [
+        $mutated = false;
+        if (!isset($months[$previousMonth])) {
+            $months[$previousMonth] = $this->emptyMonth($previousMonth);
+            $mutated = true;
+        }
+        if (!isset($months[$currentMonth])) {
+            $months[$currentMonth] = $this->emptyMonth($currentMonth);
+            $mutated = true;
+        }
+
+        $active = (!empty($parsed['activeMonth']) && ($parsed['activeMonth'] === $currentMonth || $parsed['activeMonth'] === $previousMonth))
+            ? $parsed['activeMonth']
+            : $currentMonth;
+
+        $db = [
             'activeMonth' => $active,
             'months' => $months,
             'settings' => array_merge($def['settings'], is_array($parsed['settings'] ?? null) ? $parsed['settings'] : []),
             'auditLog' => is_array($parsed['auditLog'] ?? null) ? $parsed['auditLog'] : [],
         ];
+        if ($mutated) {
+            $this->write($db);
+        }
+        return $db;
     }
 
     public function write(array $db): void

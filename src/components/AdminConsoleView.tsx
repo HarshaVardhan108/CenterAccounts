@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowRightLeft,
   Check,
   CheckCircle2,
-  FolderPlus,
   HandCoins,
   KeyRound,
   Loader2,
@@ -22,6 +22,8 @@ interface Props {
   currentUser: string;
   paidByList: string[];
   month: MonthLedger;
+  previousMonth: MonthLedger | null;
+  currentMonthTitle: string;
   auditLog: AuditLogItem[];
   directUserApprove: boolean;
   onUnlockAdmin: (pin: string) => Promise<boolean>;
@@ -31,12 +33,7 @@ interface Props {
   onDeleteEntry: (id: string) => Promise<void>;
   onToggleDirectApprove: (val: boolean) => Promise<void>;
   onAddPaidBy: (name: string) => Promise<void>;
-  onCreateMonth: (payload: {
-    title: string;
-    openingBalance: number;
-    advanceReceived: number;
-    reserveFund: number;
-  }) => Promise<void>;
+  onCarryOverBalance: (closingBalance: number) => Promise<void>;
   onUpdateFunds: (payload: {
     advanceReceived: number;
     reserveFund: number;
@@ -52,6 +49,8 @@ export const AdminConsoleView: React.FC<Props> = ({
   currentUser,
   paidByList,
   month,
+  previousMonth,
+  currentMonthTitle,
   auditLog,
   directUserApprove,
   onUnlockAdmin,
@@ -61,7 +60,7 @@ export const AdminConsoleView: React.FC<Props> = ({
   onDeleteEntry,
   onToggleDirectApprove,
   onAddPaidBy,
-  onCreateMonth,
+  onCarryOverBalance,
   onUpdateFunds,
   onAddAdvance,
   onDeleteAdvance,
@@ -72,13 +71,8 @@ export const AdminConsoleView: React.FC<Props> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newDevotee, setNewDevotee] = useState('');
 
-  const computed = computeMonthLedger(month);
-
-  const [newMonthTitle, setNewMonthTitle] = useState('Jan 2027');
-  const [carryOver, setCarryOver] = useState(true);
-  const [newMonthAdvance, setNewMonthAdvance] = useState('0');
-  const [newMonthOpening, setNewMonthOpening] = useState(String(computed.currentBalance));
-  const [monthMsg, setMonthMsg] = useState<string | null>(null);
+  const prevComputed = previousMonth ? computeMonthLedger(previousMonth) : null;
+  const [carryMsg, setCarryMsg] = useState<string | null>(null);
 
   const [advInput, setAdvInput] = useState(String(month.advanceReceived));
   const [resInput, setResInput] = useState(String(month.reserveFund));
@@ -95,8 +89,7 @@ export const AdminConsoleView: React.FC<Props> = ({
     setAdvInput(String(month.advanceReceived));
     setResInput(String(month.reserveFund));
     setOpenInput(String(month.openingBalance));
-    if (carryOver) setNewMonthOpening(String(computed.currentBalance));
-  }, [month, carryOver, computed.currentBalance]);
+  }, [month]);
 
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,20 +108,11 @@ export const AdminConsoleView: React.FC<Props> = ({
     }
   };
 
-  const handleCreateMonth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMonthMsg(null);
-    try {
-      await onCreateMonth({
-        title: newMonthTitle,
-        openingBalance: carryOver ? computed.currentBalance : Number(newMonthOpening) || 0,
-        advanceReceived: Number(newMonthAdvance) || 0,
-        reserveFund: 0,
-      });
-      setMonthMsg(`Created "${newMonthTitle}"!`);
-    } catch (err: any) {
-      setMonthMsg(err?.message || 'Could not create month');
-    }
+  const handleCarryOver = async () => {
+    if (!prevComputed) return;
+    setCarryMsg(null);
+    await onCarryOverBalance(prevComputed.currentBalance);
+    setCarryMsg(`Set ${currentMonthTitle} Opening Balance to ${formatINR(prevComputed.currentBalance)}`);
   };
 
   const handleSaveFunds = async (e: React.FormEvent) => {
@@ -398,54 +382,31 @@ export const AdminConsoleView: React.FC<Props> = ({
               {fundsMsg && <p className="text-xs text-purple-200">{fundsMsg}</p>}
             </form>
 
-            <form onSubmit={handleCreateMonth} className="glass-dark rounded-[28px] p-5 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="glass-dark rounded-[28px] p-5 flex flex-col justify-between space-y-3">
+              <div>
                 <div className="flex items-center gap-2">
-                  <FolderPlus className="w-4 h-4 text-purple-300" />
-                  <h3 className="text-base font-medium text-white">Create New Month Ledger</h3>
+                  <ArrowRightLeft className="w-4 h-4 text-purple-300" />
+                  <h3 className="text-base font-medium text-white">Carry Over Closing Balance</h3>
                 </div>
-                <label className="flex items-center gap-1.5 text-xs text-white/80 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={carryOver}
-                    onChange={(e) => setCarryOver(e.target.checked)}
-                    className="accent-[#6D4AFF]"
-                  />
-                  Carry closing bal ({formatINR(computed.currentBalance)})
-                </label>
+                <p className="text-xs text-slate-300 mt-1">
+                  {previousMonth && prevComputed
+                    ? `Copy ${previousMonth.title} closing balance (${formatINR(prevComputed.currentBalance)}) into ${currentMonthTitle} Opening Balance.`
+                    : 'Only current and previous months are active.'}
+                </p>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={newMonthTitle}
-                  onChange={(e) => setNewMonthTitle(e.target.value)}
-                  placeholder="Jan 2027"
-                  className="bg-white/15 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
-                />
-                <input
-                  type="number"
-                  value={newMonthAdvance}
-                  onChange={(e) => setNewMonthAdvance(e.target.value)}
-                  placeholder="Advance ₹"
-                  className="bg-white/15 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
-                />
-                <input
-                  type="number"
-                  disabled={carryOver}
-                  value={carryOver ? computed.currentBalance : newMonthOpening}
-                  onChange={(e) => setNewMonthOpening(e.target.value)}
-                  placeholder="Opening ₹"
-                  className="bg-white/15 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none disabled:opacity-60"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 text-xs font-semibold cursor-pointer"
-              >
-                Create Monthly Sheet
-              </button>
-              {monthMsg && <p className="text-xs text-emerald-200">{monthMsg}</p>}
-            </form>
+              {previousMonth && prevComputed && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleCarryOver}
+                    className="px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Copy {formatINR(prevComputed.currentBalance)} → {currentMonthTitle}
+                  </button>
+                  {carryMsg && <p className="text-xs text-emerald-300 mt-2">{carryMsg}</p>}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

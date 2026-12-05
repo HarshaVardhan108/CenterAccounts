@@ -23,6 +23,17 @@ import { AuditLogItem, MonthLedger, NavView, UserRole } from './types';
 
 export type ThemeMode = 'dark' | 'glass';
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function getCurrentAndPrevMonthTitles(): { currentTitle: string; prevTitle: string } {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return {
+    currentTitle: `${SHORT_MONTHS[now.getMonth()]} ${now.getFullYear()}`,
+    prevTitle: `${SHORT_MONTHS[prev.getMonth()]} ${prev.getFullYear()}`,
+  };
+}
+
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('sreyas_theme');
@@ -69,8 +80,26 @@ export function App() {
     loadBootstrap();
   }, [loadBootstrap]);
 
-  const activeMonth = months[activeMonthTitle] || Object.values(months)[0] || null;
-  const monthNames = useMemo(() => Object.keys(months), [months]);
+  const { currentTitle, prevTitle } = useMemo(() => getCurrentAndPrevMonthTitles(), []);
+
+  const visibleMonthNames = useMemo(() => {
+    const ordered = [prevTitle, currentTitle].filter((t) => Boolean(months[t]));
+    return ordered.length > 0 ? ordered : Object.keys(months).slice(-2);
+  }, [months, prevTitle, currentTitle]);
+
+  const visibleMonths = useMemo(() => {
+    const subset: Record<string, MonthLedger> = {};
+    visibleMonthNames.forEach((t) => {
+      if (months[t]) subset[t] = months[t];
+    });
+    return subset;
+  }, [months, visibleMonthNames]);
+
+  const activeMonth =
+    (visibleMonthNames.includes(activeMonthTitle) ? months[activeMonthTitle] : null) ||
+    months[currentTitle] ||
+    months[visibleMonthNames[0]] ||
+    null;
 
   const paidByList = useMemo(() => {
     const merged = new Set<string>([...DEFAULT_DEVOTEES, ...customPaidBy]);
@@ -148,14 +177,9 @@ export function App() {
     await loadBootstrap();
   };
 
-  const handleCreateMonth = async (payload: {
-    title: string;
-    openingBalance: number;
-    advanceReceived: number;
-    reserveFund: number;
-  }) => {
-    const res = await api.createMonth({ ...payload, actor: 'Admin' });
-    setActiveMonthTitle(res.month.title);
+  const handleCarryOverFromPrev = async (closingBalance: number) => {
+    await api.updateFunds(currentTitle, { openingBalance: closingBalance, actor: 'Admin' });
+    setActiveMonthTitle(currentTitle);
     await loadBootstrap();
   };
 
@@ -273,22 +297,24 @@ export function App() {
           </div>
         </header>
 
-        {/* Horizontal Swipeable Month Switcher Chips on Mobile */}
-        <div className="flex items-center sm:justify-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-          {monthNames.map((mName) => {
+        {/* Current & Previous Month Switcher Chips Only */}
+        <div className="flex items-center justify-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+          {visibleMonthNames.map((mName) => {
             const active = mName === activeMonth?.title;
+            const tag = mName === currentTitle ? 'Current' : 'Previous';
             return (
               <button
                 key={mName}
                 type="button"
                 onClick={() => handleSelectMonth(mName)}
-                className={`shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
+                className={`shrink-0 px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                   active
                     ? 'bg-[#6D4AFF] border border-purple-300/60 text-white shadow-md'
                     : 'bg-black/25 border border-white/20 text-slate-200 hover:bg-white/20 hover:text-white'
                 }`}
               >
-                {mName}
+                <span>{mName}</span>
+                <span className="text-[10px] opacity-80 font-normal">({tag})</span>
               </button>
             );
           })}
@@ -332,7 +358,7 @@ export function App() {
                 role={role}
                 currentUser={currentUser}
                 month={activeMonth}
-                allMonths={months}
+                visibleMonths={visibleMonths}
                 paidByList={paidByList}
                 onOpenAdd={() => setAddOpen(true)}
                 onApproveEntry={handleApproveEntry}
@@ -348,6 +374,8 @@ export function App() {
                 currentUser={currentUser}
                 paidByList={paidByList}
                 month={activeMonth}
+                previousMonth={months[prevTitle] || null}
+                currentMonthTitle={currentTitle}
                 auditLog={auditLog}
                 directUserApprove={directUserApprove}
                 onUnlockAdmin={handleUnlockAdmin}
@@ -366,7 +394,7 @@ export function App() {
                   await api.updateSettings({ newPaidBy: name });
                   await loadBootstrap();
                 }}
-                onCreateMonth={handleCreateMonth}
+                onCarryOverBalance={handleCarryOverFromPrev}
                 onUpdateFunds={handleUpdateFunds}
                 onAddAdvance={async (person, amount) => {
                   await api.addAdvance(activeMonth.title, { person, amount, actor: 'Admin' });

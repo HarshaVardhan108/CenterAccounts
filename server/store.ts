@@ -62,10 +62,19 @@ export interface FinanceDb {
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'finance-db.json');
 
-function getCurrentMonthTitle(): string {
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatMonthTitle(date: Date): string {
+  return `${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function getCurrentAndPrevMonthTitles(): { currentMonth: string; previousMonth: string } {
   const now = new Date();
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${months[now.getMonth()]} ${now.getFullYear()}`;
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return {
+    currentMonth: formatMonthTitle(now),
+    previousMonth: formatMonthTitle(prev),
+  };
 }
 
 export function formatSheetDate(inputDate: string): string {
@@ -73,23 +82,27 @@ export function formatSheetDate(inputDate: string): string {
   if (/^\d{1,2}-[A-Za-z]{3}$/.test(trimmed)) return trimmed;
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return trimmed;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${parsed.getDate()}-${months[parsed.getMonth()]}`;
+  return `${parsed.getDate()}-${MONTH_NAMES[parsed.getMonth()]}`;
+}
+
+function emptyMonth(title: string): MonthLedger {
+  return {
+    title,
+    advanceReceived: 0,
+    reserveFund: 0,
+    openingBalance: 0,
+    entries: [],
+    advancesGiven: [],
+  };
 }
 
 function createDefaultDb(): FinanceDb {
-  const currentMonth = getCurrentMonthTitle();
+  const { currentMonth, previousMonth } = getCurrentAndPrevMonthTitles();
   return {
     activeMonth: currentMonth,
     months: {
-      [currentMonth]: {
-        title: currentMonth,
-        advanceReceived: 0,
-        reserveFund: 0,
-        openingBalance: 0,
-        entries: [],
-        advancesGiven: [],
-      },
+      [previousMonth]: emptyMonth(previousMonth),
+      [currentMonth]: emptyMonth(currentMonth),
     },
     settings: {
       adminPin: '1080',
@@ -101,23 +114,36 @@ function createDefaultDb(): FinanceDb {
 }
 
 export async function readDb(): Promise<FinanceDb> {
+  const { currentMonth, previousMonth } = getCurrentAndPrevMonthTitles();
   try {
     const raw = await fs.readFile(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw);
     const def = createDefaultDb();
     const months: Record<string, MonthLedger> =
-      parsed.months && typeof parsed.months === 'object' && Object.keys(parsed.months).length > 0
-        ? parsed.months
-        : def.months;
-    const activeMonth =
-      parsed.activeMonth && months[parsed.activeMonth] ? parsed.activeMonth : Object.keys(months)[0];
+      parsed.months && typeof parsed.months === 'object' ? { ...parsed.months } : {};
 
-    return {
+    let mutated = false;
+    if (!months[previousMonth]) {
+      months[previousMonth] = emptyMonth(previousMonth);
+      mutated = true;
+    }
+    if (!months[currentMonth]) {
+      months[currentMonth] = emptyMonth(currentMonth);
+      mutated = true;
+    }
+
+    const allowed = new Set([currentMonth, previousMonth]);
+    const activeMonth =
+      parsed.activeMonth && allowed.has(parsed.activeMonth) ? parsed.activeMonth : currentMonth;
+
+    const db: FinanceDb = {
       activeMonth,
       months,
       settings: { ...def.settings, ...(parsed.settings || {}) },
       auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
     };
+    if (mutated) await writeDb(db);
+    return db;
   } catch {
     const def = createDefaultDb();
     await writeDb(def);

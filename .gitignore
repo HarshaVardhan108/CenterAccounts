@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local runtime store & logs
+data/
+*.log
+
+# BigRock PHP secrets & runtime cache (keep .htaccess and config.sample.php)
+public/api/config.php
+public/api/credentials.json
+public/api/data/*.json
+
+# Environment & editor files
+.env
+.env.*
+.DS_Store
+Thumbs.db

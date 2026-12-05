@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #1c2226;
+  color: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Dribbble 27519682 Atmospheric Nature & Sky-to-Meadow Glass Canvas */
+.dribbble-canvas {
+  position: relative;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 85% 55% at 15% 10%, rgba(163, 194, 214, 0.92) 0%, transparent 65%),
+    radial-gradient(ellipse 75% 55% at 85% 18%, rgba(154, 141, 216, 0.78) 0%, transparent 65%),
+    radial-gradient(ellipse 90% 60% at 50% 96%, rgba(109, 123, 59, 0.92) 0%, rgba(74, 88, 40, 0.95) 60%, transparent 100%),
+    linear-gradient(180deg, #8fb2cc 0%, #8d93b5 42%, #687544 78%, #414e24 100%);
+}
+
+/* Subtle organic ambient bokeh light orbs behind glass */
+.dribbble-canvas::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 72% 44%, rgba(216, 56, 232, 0.16) 0%, transparent 40%),
+    radial-gradient(circle at 26% 52%, rgba(98, 74, 232, 0.22) 0%, transparent 44%);
+  z-index: 0;
+}
+
+/* Light frosted glass surface */
+.glass-surface {
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 18px 45px rgba(15, 20, 28, 0.18);
+}
+
+/* Smoky dark-tinted frosted glass (Transactions Card & Bottom Dock) */
+.glass-dark {
+  background: rgba(22, 26, 20, 0.34);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 22px 54px rgba(10, 14, 10, 0.28);
+}
+
+/* Left Bento Card: Indigo-to-Periwinkle Glass Gradient */
+.bento-indigo {
+  background: linear-gradient(145deg, rgba(98, 74, 232, 0.88) 0%, rgba(165, 156, 245, 0.8) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 20px 45px rgba(74, 52, 206, 0.28);
+}
+
+/* Right Bento Card: Magenta-to-Orchid Glass Gradient */
+.bento-orchid {
+  background: linear-gradient(145deg, rgba(216, 56, 232, 0.85) 0%, rgba(230, 153, 234, 0.78) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 20px 45px rgba(175, 42, 198, 0.24);
+}
+
+/* Right Screen Add Expense Gradient */
+.entry-violet-bg {
+  background: linear-gradient(180deg, #6947e6 0%, #8e73ee 48%, #c6b9f8 100%);
+}
+
+.entry-inner-glass {
+  background: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 24px 60px rgba(59, 34, 148, 0.25);
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.38);
+}

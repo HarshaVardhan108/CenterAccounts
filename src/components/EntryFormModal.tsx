@@ -322,7 +322,7 @@ export const EntryFormModal: React.FC<Props> = ({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-100">
-                    Expense: {category}
+                    Details of Expense
                   </span>
                   <span
                     className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${
@@ -334,7 +334,31 @@ export const EntryFormModal: React.FC<Props> = ({
                     Bill Rule: {catMeta.billRequired}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 py-1">
+
+                {/* Exact Dropdown matching sheet's Details of Expense */}
+                <div className={`mb-2.5 flex items-center rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    aria-label="Details of Expense"
+                    className={`w-full bg-transparent text-base sm:text-sm font-medium focus:outline-none ${
+                      isDark ? 'text-slate-100' : 'text-[#0F172A]'
+                    }`}
+                  >
+                    {EXPENSE_CATEGORIES.map((item) => (
+                      <option
+                        key={item.name}
+                        value={item.name}
+                        className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
+                      >
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Full-Name Tappable Chips (Exact 17 Sheet Categories) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto pr-1 py-0.5">
                   {EXPENSE_CATEGORIES.map((item) => {
                     const active = item.name === category;
                     return (
@@ -342,33 +366,26 @@ export const EntryFormModal: React.FC<Props> = ({
                         key={item.name}
                         type="button"
                         onClick={() => setCategory(item.name)}
-                        className="group flex flex-col items-center gap-1.5 text-center cursor-pointer py-0.5"
-                        title={item.name}
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium transition cursor-pointer border ${
+                          active
+                            ? 'bg-[#6D4AFF] text-white border-white/60 shadow-md'
+                            : isDark
+                              ? 'bg-[#23293C] text-slate-100 hover:bg-[#2E354D] border-slate-600/60'
+                              : 'bg-white/85 text-slate-900 hover:bg-white border-white/50'
+                        }`}
                       >
-                        <div
-                          className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-all ${
-                            active
-                              ? 'bg-[#6D4AFF] text-white ring-2 ring-white scale-105 shadow-lg'
-                              : isDark
-                                ? 'bg-[#262C3F] text-slate-200 hover:bg-[#313850] border border-slate-600/60'
-                                : 'bg-white/85 text-slate-800 hover:bg-white'
-                          }`}
-                        >
-                          <CategoryIcon iconKey={item.iconKey} className="w-5 h-5" />
-                          {item.billRequired === 'Yes' && (
-                            <span
-                              title="Bill required"
-                              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#1c2131]"
-                            />
-                          )}
-                        </div>
                         <span
-                          className={`text-[10px] sm:text-[11px] leading-tight tracking-wide font-medium line-clamp-1 ${
-                            active ? 'text-white font-semibold' : 'text-slate-200'
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                            active
+                              ? 'bg-white/20 text-white'
+                              : isDark
+                                ? 'bg-white/10 text-slate-200'
+                                : 'bg-slate-200 text-slate-800'
                           }`}
                         >
-                          {item.shortLabel}
+                          <CategoryIcon iconKey={item.iconKey} className="w-3.5 h-3.5" />
                         </span>
+                        <span className="text-[11px] leading-snug break-words">{item.name}</span>
                       </button>
                     );
                   })}

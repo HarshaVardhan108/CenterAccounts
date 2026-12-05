@@ -13,9 +13,38 @@ import {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
+const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 
 app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '12mb' }));
+app.use('/api/uploads', express.static(UPLOADS_DIR));
+
+const ALLOWED_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf']);
+
+app.post('/api/upload', async (req, res) => {
+  try {
+    const { filename = 'receipt.jpg', dataBase64 = '' } = req.body || {};
+    if (!dataBase64 || typeof dataBase64 !== 'string') {
+      return res.status(400).json({ error: 'No file data provided' });
+    }
+    const rawExt = path.extname(String(filename)).replace('.', '').toLowerCase() || 'jpg';
+    const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+    if (!ALLOWED_EXTS.has(ext)) {
+      return res.status(400).json({ error: 'Only JPG, PNG, WEBP, GIF, or PDF receipts are allowed.' });
+    }
+    const base64Clean = dataBase64.includes(',') ? dataBase64.split(',').pop() || '' : dataBase64;
+    const buffer = Buffer.from(base64Clean, 'base64');
+    if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+      return res.status(400).json({ error: 'File must be non-empty and under 8 MB.' });
+    }
+    await fs.promises.mkdir(UPLOADS_DIR, { recursive: true });
+    const safeName = `bill_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    await fs.promises.writeFile(path.join(UPLOADS_DIR, safeName), buffer);
+    res.json({ ok: true, url: `api/uploads/${safeName}`, filename: safeName });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Upload failed' });
+  }
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, runtime: 'node-local', mode: 'excel-export' });

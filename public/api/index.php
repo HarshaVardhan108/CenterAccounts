@@ -59,6 +59,43 @@ try {
         ]);
     }
 
+    // POST /api/upload (base64 receipt image or PDF)
+    if ($method === 'POST' && $route === 'upload') {
+        $body = getJsonBody();
+        $filename = (string)($body['filename'] ?? 'receipt.jpg');
+        $dataBase64 = (string)($body['dataBase64'] ?? '');
+        if ($dataBase64 === '') {
+            jsonResponse(400, ['error' => 'No file data provided']);
+        }
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION) ?: 'jpg');
+        if ($ext === 'jpeg') $ext = 'jpg';
+        $allowed = ['jpg', 'png', 'webp', 'gif', 'pdf'];
+        if (!in_array($ext, $allowed, true)) {
+            jsonResponse(400, ['error' => 'Only JPG, PNG, WEBP, GIF, or PDF receipts are allowed.']);
+        }
+        if (str_contains($dataBase64, ',')) {
+            $parts = explode(',', $dataBase64, 2);
+            $dataBase64 = $parts[1] ?? '';
+        }
+        $binary = base64_decode($dataBase64, true);
+        if ($binary === false || strlen($binary) === 0 || strlen($binary) > 8 * 1024 * 1024) {
+            jsonResponse(400, ['error' => 'File must be valid and under 8 MB.']);
+        }
+        $uploadsDir = __DIR__ . '/uploads';
+        if (!is_dir($uploadsDir)) {
+            @mkdir($uploadsDir, 0755, true);
+        }
+        $safeName = 'bill_' . time() . '_' . substr(bin2hex(random_bytes(3)), 0, 5) . '.' . $ext;
+        if (file_put_contents($uploadsDir . '/' . $safeName, $binary) === false) {
+            jsonResponse(500, ['error' => 'Unable to save uploaded file on server.']);
+        }
+        jsonResponse(200, [
+            'ok' => true,
+            'url' => 'api/uploads/' . $safeName,
+            'filename' => $safeName,
+        ]);
+    }
+
     // GET /api/bootstrap
     if ($method === 'GET' && $route === 'bootstrap') {
         $db = $store->read();

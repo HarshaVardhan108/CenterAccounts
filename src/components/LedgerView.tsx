@@ -321,6 +321,23 @@ export const LedgerView: React.FC<Props> = ({
                         </span>
                       )}
                       {tx.comments && <span className="text-slate-200 truncate">{tx.comments}</span>}
+                      {tx.billsAttachment &&
+                        (tx.billsAttachment.startsWith('http') || tx.billsAttachment.startsWith('api/uploads/') ? (
+                          <a
+                            href={tx.billsAttachment}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/30 text-purple-100 text-[11px] hover:bg-purple-500/45"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            Receipt
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-white/12 text-[11px] text-slate-200">
+                            {tx.billsAttachment}
+                          </span>
+                        ))}
                     </div>
                     {role === 'admin' && (
                       <button
@@ -412,7 +429,7 @@ export const LedgerView: React.FC<Props> = ({
                         <div className="flex items-center gap-2 flex-wrap">
                           {tx.comments && <span className="truncate">{tx.comments}</span>}
                           {tx.billsAttachment &&
-                            (tx.billsAttachment.startsWith('http') ? (
+                            (tx.billsAttachment.startsWith('http') || tx.billsAttachment.startsWith('api/uploads/') ? (
                               <a
                                 href={tx.billsAttachment}
                                 target="_blank"

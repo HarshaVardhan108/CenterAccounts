@@ -10,6 +10,8 @@ data/
 public/api/config.php
 public/api/credentials.json
 public/api/data/*.json
+public/api/uploads/*
+!public/api/uploads/.htaccess
 
 # Environment & editor files
 .env

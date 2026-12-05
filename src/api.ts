@@ -134,4 +134,27 @@ export const api = {
     request<{ ok: boolean }>(`api/entries/${encodeURIComponent(monthTitle)}/${id}`, {
       method: 'DELETE',
     }),
+
+  uploadReceipt: (file: File): Promise<{ ok: boolean; url: string; filename: string }> =>
+    new Promise((resolve, reject) => {
+      if (file.size > 8 * 1024 * 1024) {
+        reject(new Error('Receipt file must be under 8 MB.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const dataBase64 = String(reader.result || '');
+          const res = await request<{ ok: boolean; url: string; filename: string }>('api/upload', {
+            method: 'POST',
+            body: JSON.stringify({ filename: file.name, dataBase64 }),
+          });
+          resolve(res);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed to read selected file'));
+      reader.readAsDataURL(file);
+    }),
 };

@@ -3,14 +3,17 @@ import {
   Calendar,
   CheckCircle2,
   Delete,
+  ExternalLink,
   FileCheck2,
   Keyboard,
   Link2,
   Loader2,
   Sparkles,
+  Upload,
   UserCheck,
   X,
 } from 'lucide-react';
+import { api } from '../api';
 import { ThemeMode } from '../App';
 import { EXPENSE_CATEGORIES, formatINR, getCategoryMeta } from '../constants';
 import { computeMonthLedger } from '../excelExport';
@@ -68,10 +71,12 @@ export const EntryFormModal: React.FC<Props> = ({
   const [comments, setComments] = useState('');
   const [showKeypad, setShowKeypad] = useState(false);
   const [approveImmediately, setApproveImmediately] = useState(role === 'admin' || directUserApprove);
+  const [uploadingBill, setUploadingBill] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const keypadRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [advInput, setAdvInput] = useState('0');
   const [resInput, setResInput] = useState('0');
@@ -131,6 +136,23 @@ export const EntryFormModal: React.FC<Props> = ({
     const next = (Number(amountStr) || 0) + delta;
     setAmountStr(String(next));
     setError(null);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingBill(true);
+    try {
+      const res = await api.uploadReceipt(file);
+      setBillsAttachment(res.url);
+      setBill(true);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to upload receipt');
+    } finally {
+      setUploadingBill(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -467,23 +489,63 @@ export const EntryFormModal: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <label className="block">
+                <div className="block">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
-                    Bills Attachment (URL / Ref)
+                    Bills Attachment (Upload / URL)
                   </span>
-                  <div className={`mt-1 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
-                    <Link2 className="w-4 h-4 opacity-60 shrink-0" />
+                  <div className={`mt-1 flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 ${inputBoxClass}`}>
+                    <Link2 className="w-4 h-4 opacity-60 shrink-0 ml-1" />
                     <input
                       type="text"
                       value={billsAttachment}
                       onChange={(e) => setBillsAttachment(e.target.value)}
-                      placeholder="Drive link or receipt ref..."
-                      className={`w-full bg-transparent text-base sm:text-sm focus:outline-none ${
-                        isDark ? 'placeholder-slate-400' : 'placeholder-slate-400'
-                      }`}
+                      placeholder="Paste link or upload..."
+                      className="w-full min-w-0 bg-transparent text-base sm:text-sm py-1 focus:outline-none placeholder-slate-400"
                     />
+                    {billsAttachment && (
+                      <button
+                        type="button"
+                        onClick={() => setBillsAttachment('')}
+                        title="Clear attachment"
+                        className="p-1 rounded-full hover:bg-black/15 opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingBill}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="shrink-0 px-2.5 py-1.5 rounded-xl bg-[#6D4AFF] hover:bg-[#5b38e6] text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-60"
+                    >
+                      {uploadingBill ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      Upload
+                    </button>
                   </div>
-                </label>
+
+                  {billsAttachment && (billsAttachment.startsWith('api/uploads/') || billsAttachment.startsWith('http')) && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-xs text-emerald-100">
+                      <span className="truncate">
+                        {billsAttachment.startsWith('api/uploads/') ? 'Uploaded receipt attached' : 'Link attached'}
+                      </span>
+                      <a
+                        href={billsAttachment}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold underline shrink-0"
+                      >
+                        Preview <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {catMeta.billRequired === 'Yes' && !bill && (

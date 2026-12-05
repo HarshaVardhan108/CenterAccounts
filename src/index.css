@@ -7,87 +7,154 @@
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: #1c2226;
-  color: #ffffff;
+  background: #0b0d14;
+  color: #f8fafc;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
-/* Dribbble 27519682 Atmospheric Nature & Sky-to-Meadow Glass Canvas */
-.dribbble-canvas {
+/* =========================================================
+   THEME 1: HIGH-CONTRAST DRIBBBLE GLASS (theme-glass)
+   Rich atmospheric gradient with deeper smoky glass for crisp readability
+   ========================================================= */
+.theme-glass {
   position: relative;
   min-height: 100vh;
   background:
-    radial-gradient(ellipse 85% 55% at 15% 10%, rgba(163, 194, 214, 0.92) 0%, transparent 65%),
-    radial-gradient(ellipse 75% 55% at 85% 18%, rgba(154, 141, 216, 0.78) 0%, transparent 65%),
-    radial-gradient(ellipse 90% 60% at 50% 96%, rgba(109, 123, 59, 0.92) 0%, rgba(74, 88, 40, 0.95) 60%, transparent 100%),
-    linear-gradient(180deg, #8fb2cc 0%, #8d93b5 42%, #687544 78%, #414e24 100%);
+    radial-gradient(ellipse 85% 55% at 15% 8%, rgba(114, 152, 184, 0.92) 0%, transparent 65%),
+    radial-gradient(ellipse 75% 55% at 85% 16%, rgba(124, 108, 198, 0.85) 0%, transparent 65%),
+    radial-gradient(ellipse 90% 60% at 50% 96%, rgba(76, 92, 42, 0.94) 0%, rgba(42, 52, 22, 0.98) 62%, transparent 100%),
+    linear-gradient(180deg, #5d7e9c 0%, #5c6288 42%, #44512b 78%, #283217 100%);
 }
 
-/* Subtle organic ambient bokeh light orbs behind glass */
-.dribbble-canvas::before {
+.theme-glass::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 72% 44%, rgba(216, 56, 232, 0.16) 0%, transparent 40%),
-    radial-gradient(circle at 26% 52%, rgba(98, 74, 232, 0.22) 0%, transparent 44%);
+    radial-gradient(circle at 74% 44%, rgba(216, 56, 232, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 24% 52%, rgba(98, 74, 232, 0.22) 0%, transparent 45%);
   z-index: 0;
 }
 
-/* Light frosted glass surface */
-.glass-surface {
-  background: rgba(255, 255, 255, 0.16);
+/* =========================================================
+   THEME 2: MIDNIGHT DARK (theme-dark)
+   OLED-friendly deep slate with subtle royal-indigo & orchid accents
+   ========================================================= */
+.theme-dark {
+  position: relative;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 70% 45% at 15% 0%, rgba(109, 74, 255, 0.22) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 45% at 85% 12%, rgba(216, 56, 232, 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, #0b0d14 0%, #101420 55%, #090b10 100%);
+}
+
+.theme-dark::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Shared Glass & Surface Tokens adapted per theme */
+.theme-glass .glass-surface {
+  background: rgba(18, 22, 32, 0.42);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 18px 45px rgba(15, 20, 28, 0.18);
+  box-shadow: 0 18px 45px rgba(10, 14, 22, 0.24);
 }
 
-/* Smoky dark-tinted frosted glass (Transactions Card & Bottom Dock) */
-.glass-dark {
-  background: rgba(22, 26, 20, 0.34);
+.theme-dark .glass-surface {
+  background: #161b28;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+}
+
+.theme-glass .glass-dark {
+  background: rgba(15, 19, 20, 0.56);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 22px 54px rgba(10, 14, 10, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 22px 54px rgba(8, 12, 10, 0.34);
 }
 
-/* Left Bento Card: Indigo-to-Periwinkle Glass Gradient */
-.bento-indigo {
-  background: linear-gradient(145deg, rgba(98, 74, 232, 0.88) 0%, rgba(165, 156, 245, 0.8) 100%);
+.theme-dark .glass-dark {
+  background: rgba(20, 24, 36, 0.94);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 20px 45px rgba(74, 52, 206, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
 }
 
-/* Right Bento Card: Magenta-to-Orchid Glass Gradient */
-.bento-orchid {
-  background: linear-gradient(145deg, rgba(216, 56, 232, 0.85) 0%, rgba(230, 153, 234, 0.78) 100%);
+/* Bento Cards */
+.theme-glass .bento-indigo {
+  background: linear-gradient(145deg, rgba(84, 58, 222, 0.92) 0%, rgba(134, 122, 232, 0.88) 100%);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 20px 45px rgba(175, 42, 198, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 20px 45px rgba(56, 38, 178, 0.32);
 }
 
-/* Right Screen Add Expense Gradient */
+.theme-dark .bento-indigo {
+  background: linear-gradient(145deg, #432ec9 0%, #6349e6 100%);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  box-shadow: 0 20px 45px rgba(67, 46, 201, 0.3);
+}
+
+.theme-glass .bento-orchid {
+  background: linear-gradient(145deg, rgba(190, 40, 208, 0.9) 0%, rgba(214, 118, 220, 0.86) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 20px 45px rgba(154, 32, 174, 0.28);
+}
+
+.theme-dark .bento-orchid {
+  background: linear-gradient(145deg, #9d23b4 0%, #c83fd8 100%);
+  border: 1px solid rgba(240, 171, 252, 0.32);
+  box-shadow: 0 20px 45px rgba(157, 35, 180, 0.28);
+}
+
+/* Entry Modal Themes (High-Contrast) */
 .entry-violet-bg {
-  background: linear-gradient(180deg, #6947e6 0%, #8e73ee 48%, #c6b9f8 100%);
+  background: linear-gradient(180deg, #5635d4 0%, #7354e3 52%, #9a81f0 100%);
+}
+
+.entry-dark-bg {
+  background: linear-gradient(180deg, #161926 0%, #121521 100%);
 }
 
 .entry-inner-glass {
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(20, 14, 48, 0.44);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 24px 60px rgba(59, 34, 148, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 24px 60px rgba(28, 16, 82, 0.35);
+}
+
+.entry-inner-dark {
+  background: #1c2131;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+/* Hide horizontal scrollbar on mobile pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom thin scrollbars */
@@ -101,10 +168,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.24);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.42);
 }

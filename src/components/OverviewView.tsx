@@ -66,26 +66,26 @@ export const OverviewView: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
-      <div className="text-center pt-1 pb-2">
-        <p className="text-xs uppercase tracking-[0.2em] text-white/75 font-medium">
+      <div className="text-center pt-1 pb-1">
+        <p className="text-xs uppercase tracking-[0.2em] text-slate-200 font-semibold">
           {month.title} • Available Balance
         </p>
         <h2 className="mt-1.5 text-4xl sm:text-6xl font-light tracking-tight text-white">
           {formatINR(computed.currentBalance)}
         </h2>
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs text-white/85">
-          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Total Funds: <strong>{formatINR(computed.totalFunds)}</strong>
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-100">
+          <span className="px-3 py-1 rounded-full bg-black/25 border border-white/20">
+            Total Funds: <strong className="text-white">{formatINR(computed.totalFunds)}</strong>
           </span>
-          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Advance: <strong>{formatINR(month.advanceReceived)}</strong>
+          <span className="px-3 py-1 rounded-full bg-black/25 border border-white/20">
+            Advance: <strong className="text-white">{formatINR(month.advanceReceived)}</strong>
           </span>
-          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-            Opening: <strong>{formatINR(month.openingBalance)}</strong>
+          <span className="px-3 py-1 rounded-full bg-black/25 border border-white/20">
+            Opening: <strong className="text-white">{formatINR(month.openingBalance)}</strong>
           </span>
           {month.reserveFund > 0 && (
-            <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20">
-              Reserve: <strong>{formatINR(month.reserveFund)}</strong>
+            <span className="px-3 py-1 rounded-full bg-black/25 border border-white/20">
+              Reserve: <strong className="text-white">{formatINR(month.reserveFund)}</strong>
             </span>
           )}
         </div>
@@ -290,7 +290,7 @@ export const OverviewView: React.FC<Props> = ({
                           </span>
                         ) : null}
                       </div>
-                      <p className="text-xs text-white/65 truncate">
+                      <p className="text-xs text-slate-200 truncate">
                         {tx.paidBy || 'Unassigned'}
                         {tx.comments ? ` • ${tx.comments}` : ''}
                       </p>
@@ -298,8 +298,8 @@ export const OverviewView: React.FC<Props> = ({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-medium text-white">-{formatINR(tx.amount)}</p>
-                    <p className="text-[11px] text-white/60">
+                    <p className="text-sm font-semibold text-white">-{formatINR(tx.amount)}</p>
+                    <p className="text-[11px] text-slate-300">
                       {tx.date} • Bal {formatINR(tx.availBalance)}
                     </p>
                   </div>

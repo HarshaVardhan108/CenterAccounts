@@ -11,6 +11,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { ThemeMode } from '../App';
 import { EXPENSE_CATEGORIES, formatINR, getCategoryMeta } from '../constants';
 import { computeMonthLedger } from '../excelExport';
 import { LedgerEntry, MonthLedger, UserRole } from '../types';
@@ -19,6 +20,7 @@ import { CategoryIcon } from './CategoryIcon';
 interface Props {
   open: boolean;
   onClose: () => void;
+  theme: ThemeMode;
   role: UserRole;
   currentUser: string;
   month: MonthLedger | null;
@@ -47,6 +49,7 @@ const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'BAC
 export const EntryFormModal: React.FC<Props> = ({
   open,
   onClose,
+  theme,
   role,
   currentUser,
   month,
@@ -103,8 +106,13 @@ export const EntryFormModal: React.FC<Props> = ({
 
   if (!open || !month) return null;
 
+  const isDark = theme === 'dark';
   const numericAmount = Number(amountStr) || 0;
   const projectedBalance = (computed?.currentBalance ?? 0) - numericAmount;
+
+  const inputBoxClass = isDark
+    ? 'bg-[#0F1320] border border-slate-700 text-slate-100'
+    : 'bg-white text-[#0F172A] shadow-sm';
 
   const handleKeyPress = (key: string) => {
     setError(null);
@@ -183,15 +191,24 @@ export const EntryFormModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/65 backdrop-blur-md">
-      <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-[34px] entry-violet-bg text-white shadow-2xl border border-white/30">
-        <div className="px-6 pt-6 pb-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-[11px] font-semibold tracking-wider uppercase bg-white/18 border border-white/25">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-md">
+      <div
+        className={`relative w-full max-w-2xl max-h-[94dvh] overflow-y-auto rounded-t-[30px] sm:rounded-[34px] ${
+          isDark ? 'entry-dark-bg border-slate-700/80' : 'entry-violet-bg border-white/30'
+        } text-white shadow-2xl border`}
+      >
+        {/* Mobile drag handle indicator */}
+        <div className="sm:hidden flex justify-center pt-2.5">
+          <span className="w-10 h-1 rounded-full bg-white/30" />
+        </div>
+
+        <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-3 py-1 rounded-full text-[11px] font-semibold tracking-wider uppercase bg-white/15 border border-white/25 text-white">
                 {month.title}
               </span>
-              <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/15 border border-white/20">
+              <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/12 border border-white/20 text-slate-100">
                 {role === 'admin' ? 'Admin Mode' : 'User Entry'}
               </span>
             </div>
@@ -199,19 +216,19 @@ export const EntryFormModal: React.FC<Props> = ({
               type="button"
               onClick={onClose}
               aria-label="Close entry form"
-              className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 flex items-center justify-center transition cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {segment === 'expense' ? (
-            <div className="mt-4 text-center">
-              <p className="text-[11px] font-medium tracking-[0.2em] uppercase text-white/80">
+            <div className="mt-3 sm:mt-4 text-center">
+              <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-slate-200">
                 ENTER AMOUNT
               </p>
               <div className="mt-1 flex items-center justify-center gap-1">
-                <span className="text-3xl sm:text-4xl font-light text-white/80">₹</span>
+                <span className="text-3xl sm:text-4xl font-light text-slate-200">₹</span>
                 <input
                   type="number"
                   inputMode="decimal"
@@ -222,17 +239,17 @@ export const EntryFormModal: React.FC<Props> = ({
                     setError(null);
                     setAmountStr(e.target.value || '0');
                   }}
-                  className="w-56 sm:w-64 bg-transparent text-center text-4xl sm:text-5xl font-light tracking-tight text-white placeholder-white/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-48 sm:w-64 bg-transparent text-center text-4xl sm:text-5xl font-light tracking-tight text-white placeholder-white/40 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                 {[50, 100, 250, 500, 1000].map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     onClick={() => addQuickAmount(amt)}
-                    className="px-3 py-1 rounded-full text-xs font-medium bg-white/18 hover:bg-white/28 border border-white/25 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 text-white transition cursor-pointer"
                   >
                     +₹{amt}
                   </button>
@@ -240,10 +257,10 @@ export const EntryFormModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setShowKeypad((v) => !v)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium border transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
                     showKeypad
-                      ? 'bg-[#232329] text-white border-white/40'
-                      : 'bg-white/18 hover:bg-white/28 text-white border-white/25'
+                      ? 'bg-[#6D4AFF] text-white border-purple-300/60'
+                      : 'bg-white/15 hover:bg-white/25 text-white border-white/25'
                   }`}
                 >
                   <Keyboard className="w-3.5 h-3.5" />
@@ -252,27 +269,32 @@ export const EntryFormModal: React.FC<Props> = ({
               </div>
             </div>
           ) : (
-            <div className="mt-4 text-center">
-              <p className="text-[11px] font-medium tracking-[0.2em] uppercase text-white/80">
+            <div className="mt-3 sm:mt-4 text-center">
+              <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-slate-200">
                 MONTHLY OPENING FUNDS
               </p>
-              <p className="mt-1 text-3xl font-light tracking-tight">
+              <p className="mt-1 text-3xl font-light tracking-tight text-white">
                 {formatINR((Number(advInput) || 0) + (Number(resInput) || 0) + (Number(openInput) || 0))}
               </p>
-              <p className="text-xs text-white/75 mt-1">
-                Sets Advance, Reserve & Opening Balance (E1–E3 in Excel export)
+              <p className="text-xs text-slate-200 mt-1">
+                Sets Advance, Reserve & Opening Balance for {month.title}
               </p>
             </div>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="mx-3 sm:mx-5 mb-4 rounded-[28px] entry-inner-glass p-4 sm:p-5 space-y-4">
-          <div className="flex p-1 rounded-full bg-white/20 border border-white/25">
+        <form
+          onSubmit={handleSubmit}
+          className={`mx-2.5 sm:mx-5 mb-4 rounded-[26px] ${
+            isDark ? 'entry-inner-dark' : 'entry-inner-glass'
+          } p-3.5 sm:p-5 space-y-4`}
+        >
+          <div className="flex p-1 rounded-full bg-black/25 border border-white/15">
             <button
               type="button"
               onClick={() => setSegment('expense')}
-              className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-medium transition cursor-pointer ${
-                segment === 'expense' ? 'bg-white/40 text-white shadow-sm' : 'text-white/80 hover:text-white'
+              className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                segment === 'expense' ? 'bg-[#6D4AFF] text-white shadow-sm' : 'text-slate-200 hover:text-white'
               }`}
             >
               Expense Entry
@@ -281,16 +303,16 @@ export const EntryFormModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setSegment('funds')}
-                className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-medium transition cursor-pointer ${
-                  segment === 'funds' ? 'bg-white/40 text-white shadow-sm' : 'text-white/80 hover:text-white'
+                className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  segment === 'funds' ? 'bg-[#6D4AFF] text-white shadow-sm' : 'text-slate-200 hover:text-white'
                 }`}
               >
                 Opening Funds
               </button>
             ) : (
-              <div className="flex-1 py-2 rounded-full text-xs sm:text-sm font-medium text-center text-white/85 flex items-center justify-center gap-1.5">
+              <div className="flex-1 py-2 rounded-full text-xs sm:text-sm font-medium text-center text-slate-200 flex items-center justify-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5" />
-                {directUserApprove ? 'Auto-Approved' : 'Admin Approval Flow'}
+                {directUserApprove ? 'Auto-Approved' : 'Admin Approval'}
               </div>
             )}
           </div>
@@ -298,18 +320,18 @@ export const EntryFormModal: React.FC<Props> = ({
           {segment === 'expense' ? (
             <>
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-semibold tracking-wider uppercase text-white/85">
-                    Detail of the Expense ({category})
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-100">
+                    Expense: {category}
                   </span>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${
                       catMeta.billRequired === 'Yes'
-                        ? 'bg-amber-400/25 text-amber-100 border border-amber-200/40'
-                        : 'bg-white/20 text-white/85'
+                        ? 'bg-amber-500/30 text-amber-100 border border-amber-300/45'
+                        : 'bg-white/15 text-slate-100'
                     }`}
                   >
-                    Sheet Bill Rule: {catMeta.billRequired}
+                    Bill Rule: {catMeta.billRequired}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 py-1">
@@ -320,27 +342,29 @@ export const EntryFormModal: React.FC<Props> = ({
                         key={item.name}
                         type="button"
                         onClick={() => setCategory(item.name)}
-                        className="group flex flex-col items-center gap-1.5 text-center cursor-pointer"
+                        className="group flex flex-col items-center gap-1.5 text-center cursor-pointer py-0.5"
                         title={item.name}
                       >
                         <div
                           className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-all ${
                             active
-                              ? 'bg-[#6B4CE6] text-white ring-2 ring-white scale-105 shadow-lg'
-                              : 'bg-white/45 text-slate-800 hover:bg-white/65'
+                              ? 'bg-[#6D4AFF] text-white ring-2 ring-white scale-105 shadow-lg'
+                              : isDark
+                                ? 'bg-[#262C3F] text-slate-200 hover:bg-[#313850] border border-slate-600/60'
+                                : 'bg-white/85 text-slate-800 hover:bg-white'
                           }`}
                         >
                           <CategoryIcon iconKey={item.iconKey} className="w-5 h-5" />
                           {item.billRequired === 'Yes' && (
                             <span
                               title="Bill required"
-                              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#7f62ea]"
+                              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#1c2131]"
                             />
                           )}
                         </div>
                         <span
-                          className={`text-[10px] leading-tight tracking-wide font-medium line-clamp-1 ${
-                            active ? 'text-white font-semibold' : 'text-white/85'
+                          className={`text-[10px] sm:text-[11px] leading-tight tracking-wide font-medium line-clamp-1 ${
+                            active ? 'text-white font-semibold' : 'text-slate-200'
                           }`}
                         >
                           {item.shortLabel}
@@ -353,33 +377,35 @@ export const EntryFormModal: React.FC<Props> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
                     Date
                   </span>
-                  <div className="mt-1 flex items-center bg-white rounded-2xl px-3.5 py-2.5 text-[#18191F] shadow-sm">
+                  <div className={`mt-1 flex items-center rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
                     <input
                       type="date"
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full bg-transparent text-sm font-medium focus:outline-none"
+                      className="w-full bg-transparent text-base sm:text-sm font-medium focus:outline-none"
                     />
-                    <Calendar className="w-4 h-4 text-slate-400 shrink-0 pointer-events-none" />
+                    <Calendar className="w-4 h-4 opacity-60 shrink-0 pointer-events-none" />
                   </div>
                 </label>
 
                 <label className="block">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
                     Paid By
                   </span>
-                  <div className="mt-1 flex items-center bg-white rounded-2xl px-3.5 py-2.5 text-[#18191F] shadow-sm">
+                  <div className={`mt-1 flex items-center rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
                     <select
                       value={paidBy}
                       disabled={role === 'user'}
                       onChange={(e) => setPaidBy(e.target.value)}
-                      className="w-full bg-transparent text-sm font-medium focus:outline-none disabled:opacity-80"
+                      className={`w-full bg-transparent text-base sm:text-sm font-medium focus:outline-none disabled:opacity-80 ${
+                        isDark ? 'text-slate-100' : 'text-[#0F172A]'
+                      }`}
                     >
                       {paidByList.map((person) => (
-                        <option key={person} value={person}>
+                        <option key={person} value={person} className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
                           {person}
                         </option>
                       ))}
@@ -390,15 +416,19 @@ export const EntryFormModal: React.FC<Props> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
                     Bill - Yes/No
                   </span>
-                  <div className="mt-1 flex bg-white rounded-2xl p-1 text-sm font-medium shadow-sm">
+                  <div className={`mt-1 flex rounded-2xl p-1 text-sm font-semibold ${inputBoxClass}`}>
                     <button
                       type="button"
                       onClick={() => setBill(true)}
-                      className={`flex-1 py-1.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        bill ? 'bg-[#6744E4] text-white' : 'text-slate-600 hover:bg-slate-100'
+                      className={`flex-1 py-2 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        bill
+                          ? 'bg-[#6D4AFF] text-white'
+                          : isDark
+                            ? 'text-slate-300 hover:bg-white/10'
+                            : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       <FileCheck2 className="w-3.5 h-3.5" />
@@ -407,8 +437,12 @@ export const EntryFormModal: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setBill(false)}
-                      className={`flex-1 py-1.5 rounded-xl transition cursor-pointer ${
-                        !bill ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'
+                      className={`flex-1 py-2 rounded-xl transition cursor-pointer ${
+                        !bill
+                          ? 'bg-slate-700 text-white'
+                          : isDark
+                            ? 'text-slate-300 hover:bg-white/10'
+                            : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       No (FALSE)
@@ -417,39 +451,41 @@ export const EntryFormModal: React.FC<Props> = ({
                 </div>
 
                 <label className="block">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
                     Bills Attachment (URL / Ref)
                   </span>
-                  <div className="mt-1 flex items-center gap-2 bg-white rounded-2xl px-3.5 py-2.5 text-[#18191F] shadow-sm">
-                    <Link2 className="w-4 h-4 text-slate-400 shrink-0" />
+                  <div className={`mt-1 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
+                    <Link2 className="w-4 h-4 opacity-60 shrink-0" />
                     <input
                       type="text"
                       value={billsAttachment}
                       onChange={(e) => setBillsAttachment(e.target.value)}
                       placeholder="Drive link or receipt ref..."
-                      className="w-full bg-transparent text-sm placeholder-[#8E909A] focus:outline-none"
+                      className={`w-full bg-transparent text-base sm:text-sm focus:outline-none ${
+                        isDark ? 'placeholder-slate-400' : 'placeholder-slate-400'
+                      }`}
                     />
                   </div>
                 </label>
               </div>
 
               {catMeta.billRequired === 'Yes' && !bill && (
-                <div className="rounded-2xl bg-amber-500/25 border border-amber-200/40 px-3.5 py-2 text-xs text-amber-50 flex items-center gap-2">
+                <div className="rounded-2xl bg-amber-500/25 border border-amber-300/45 px-3.5 py-2.5 text-xs text-amber-100 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>
-                    <strong>{category}</strong> usually requires a bill in your sheet. Toggle Bill to Yes or note why in Comments.
+                    <strong>{category}</strong> usually requires a bill. Toggle Bill to Yes or note why in Comments.
                   </span>
                 </div>
               )}
 
               <div>
-                <div className="flex items-center bg-white rounded-2xl px-3.5 py-2.5 text-[#18191F] shadow-sm">
+                <div className={`flex items-center rounded-2xl px-3.5 py-2.5 ${inputBoxClass}`}>
                   <input
                     type="text"
                     value={comments}
                     onChange={(e) => setComments(e.target.value)}
                     placeholder="Add a note (e.g., vegetables list, ramdev, curd 4.5L)..."
-                    className="w-full bg-transparent text-sm placeholder-[#8E909A] focus:outline-none"
+                    className="w-full bg-transparent text-base sm:text-sm placeholder-slate-400 focus:outline-none"
                   />
                 </div>
                 {catMeta.quickNotes.length > 0 && (
@@ -459,7 +495,7 @@ export const EntryFormModal: React.FC<Props> = ({
                         key={note}
                         type="button"
                         onClick={() => setComments(note)}
-                        className="px-2.5 py-1 rounded-full text-[11px] bg-white/20 hover:bg-white/35 text-white transition cursor-pointer"
+                        className="px-2.5 py-1 rounded-full text-xs bg-white/15 hover:bg-white/25 text-slate-100 border border-white/15 transition cursor-pointer"
                       >
                         + {note}
                       </button>
@@ -468,22 +504,22 @@ export const EntryFormModal: React.FC<Props> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/15 rounded-2xl px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/25 rounded-2xl px-3.5 py-2.5 border border-white/10">
                 <div>
-                  <span className="text-white/75">Projected Avail Balance: </span>
-                  <strong className={projectedBalance < 0 ? 'text-rose-200' : 'text-emerald-200'}>
+                  <span className="text-slate-200">Projected Balance: </span>
+                  <strong className={projectedBalance < 0 ? 'text-rose-300' : 'text-emerald-300'}>
                     {formatINR(projectedBalance)}
                   </strong>
                 </div>
                 {role === 'admin' && (
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-slate-100">
                     <input
                       type="checkbox"
                       checked={approveImmediately}
                       onChange={(e) => setApproveImmediately(e.target.checked)}
-                      className="accent-[#6744E4] w-4 h-4 rounded"
+                      className="accent-[#6D4AFF] w-4 h-4 rounded"
                     />
-                    <span className="font-medium">Approve immediately into Ledger</span>
+                    <span className="font-medium">Approve immediately</span>
                   </label>
                 )}
               </div>
@@ -491,49 +527,49 @@ export const EntryFormModal: React.FC<Props> = ({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                  Advance Received (E1)
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
+                  Advance Received
                 </span>
                 <input
                   type="number"
                   value={advInput}
                   onChange={(e) => setAdvInput(e.target.value)}
-                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                  className={`mt-1 w-full rounded-2xl px-3.5 py-2.5 text-base sm:text-sm font-medium focus:outline-none ${inputBoxClass}`}
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                  Reserve Fund (E2)
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
+                  Reserve Fund
                 </span>
                 <input
                   type="number"
                   value={resInput}
                   onChange={(e) => setResInput(e.target.value)}
-                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                  className={`mt-1 w-full rounded-2xl px-3.5 py-2.5 text-base sm:text-sm font-medium focus:outline-none ${inputBoxClass}`}
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85 ml-1">
-                  Opening Balance (E3)
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200 ml-1">
+                  Opening Balance
                 </span>
                 <input
                   type="number"
                   value={openInput}
                   onChange={(e) => setOpenInput(e.target.value)}
-                  className="mt-1 w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#18191F] focus:outline-none"
+                  className={`mt-1 w-full rounded-2xl px-3.5 py-2.5 text-base sm:text-sm font-medium focus:outline-none ${inputBoxClass}`}
                 />
               </label>
             </div>
           )}
 
           {error && (
-            <div className="rounded-2xl bg-rose-500/35 border border-rose-200/50 px-3.5 py-2 text-xs text-white">
+            <div className="rounded-2xl bg-rose-600/40 border border-rose-300/50 px-3.5 py-2.5 text-xs text-white">
               {error}
             </div>
           )}
 
           {successMsg && (
-            <div className="rounded-2xl bg-emerald-500/35 border border-emerald-200/50 px-3.5 py-2 text-xs text-white flex items-center gap-2">
+            <div className="rounded-2xl bg-emerald-600/40 border border-emerald-300/50 px-3.5 py-2.5 text-xs text-white flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
@@ -542,7 +578,7 @@ export const EntryFormModal: React.FC<Props> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 rounded-2xl bg-[#6744E4] hover:bg-[#5936d6] active:scale-[0.99] text-white font-semibold text-sm shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            className="w-full py-3.5 rounded-2xl bg-[#6D4AFF] hover:bg-[#5936d6] active:scale-[0.99] text-white font-semibold text-sm sm:text-base shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
             {segment === 'funds'
@@ -556,13 +592,13 @@ export const EntryFormModal: React.FC<Props> = ({
         </form>
 
         {showKeypad && segment === 'expense' && (
-          <div ref={keypadRef} className="bg-[#232329] px-4 py-4 grid grid-cols-3 gap-2.5 border-t border-white/10">
+          <div ref={keypadRef} className="bg-[#181B26] px-4 py-4 grid grid-cols-3 gap-2.5 border-t border-white/15">
             {KEYPAD_KEYS.map((key) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => handleKeyPress(key)}
-                className="py-3 rounded-xl bg-[#484654] hover:bg-[#575566] active:scale-95 text-white text-lg font-medium flex items-center justify-center transition cursor-pointer"
+                className="py-3.5 rounded-xl bg-[#2B3146] hover:bg-[#38405A] active:scale-95 text-white text-lg font-medium flex items-center justify-center transition cursor-pointer"
               >
                 {key === 'BACK' ? <Delete className="w-5 h-5" /> : key}
               </button>

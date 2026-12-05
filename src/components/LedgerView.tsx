@@ -91,7 +91,7 @@ export const LedgerView: React.FC<Props> = ({
     const headers = [
       'Date',
       'Detail of the Expense',
-      'Amount',
+      'Amount ',
       'Bill - Yes/No',
       'Avail Balance',
       'Paid By',
@@ -122,21 +122,21 @@ export const LedgerView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="glass-dark rounded-[30px] p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="glass-dark rounded-[26px] sm:rounded-[30px] p-4 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
-            <h2 className="text-xl font-medium text-white">Ledger • {month.title}</h2>
-            <p className="text-xs text-white/70 mt-0.5">
+            <h2 className="text-lg sm:text-xl font-semibold text-white">Ledger • {month.title}</h2>
+            <p className="text-xs text-slate-200 mt-0.5">
               Showing {filtered.length} approved entries • Filtered Total:{' '}
               <strong className="text-white">{formatINR(filteredTotal)}</strong>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => downloadMonthExcel(month)}
-              className="px-3.5 py-2 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow transition cursor-pointer"
+              className="col-span-2 sm:col-span-1 px-3.5 py-2.5 sm:py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               Download {month.title}.xlsx
@@ -144,7 +144,7 @@ export const LedgerView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => downloadAllMonthsExcel(allMonths)}
-              className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3.5 py-2.5 sm:py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               All Months .xlsx
@@ -152,22 +152,22 @@ export const LedgerView: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleCopyForSheets}
-              className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3.5 py-2.5 sm:py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copied Rows!' : 'Copy for Sheets'}
+              {copied ? 'Copied!' : 'Copy Rows'}
             </button>
             <button
               type="button"
               onClick={exportCsv}
-              className="px-3 py-2 rounded-full bg-white/12 hover:bg-white/22 border border-white/20 text-xs font-medium transition cursor-pointer"
+              className="px-3 py-2.5 sm:py-2 rounded-full bg-white/12 hover:bg-white/22 border border-white/20 text-xs font-medium text-white transition cursor-pointer"
             >
               CSV
             </button>
             <button
               type="button"
               onClick={onOpenAdd}
-              className="px-4 py-2 rounded-full bg-[#6D4AFF] hover:bg-[#5c3be6] text-xs font-semibold flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+              className="px-4 py-2.5 sm:py-2 rounded-full bg-[#6D4AFF] hover:bg-[#5c3be6] text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-lg transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               New Entry
@@ -177,21 +177,21 @@ export const LedgerView: React.FC<Props> = ({
 
         {/* Filters */}
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="flex items-center gap-2 bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2">
-            <Search className="w-4 h-4 text-white/60 shrink-0" />
+          <div className="flex items-center gap-2 bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2.5">
+            <Search className="w-4 h-4 text-slate-300 shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search comments, devotee, date..."
-              className="w-full bg-transparent text-xs text-white placeholder-white/50 focus:outline-none"
+              className="w-full bg-transparent text-sm sm:text-xs text-white placeholder-slate-400 focus:outline-none"
             />
           </div>
 
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none cursor-pointer"
+            className="bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2.5 text-sm sm:text-xs text-white focus:outline-none cursor-pointer"
           >
             <option value="ALL" className="bg-slate-900">All Expense Heads</option>
             {EXPENSE_CATEGORIES.map((h) => (
@@ -204,7 +204,7 @@ export const LedgerView: React.FC<Props> = ({
           <select
             value={paidByFilter}
             onChange={(e) => setPaidByFilter(e.target.value)}
-            className="bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none cursor-pointer"
+            className="bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2.5 text-sm sm:text-xs text-white focus:outline-none cursor-pointer"
           >
             <option value="ALL" className="bg-slate-900">All Devotees (Paid By)</option>
             {paidByList.map((p) => (
@@ -214,12 +214,12 @@ export const LedgerView: React.FC<Props> = ({
             ))}
           </select>
 
-          <div className="flex items-center gap-2 bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2">
-            <Filter className="w-3.5 h-3.5 text-white/60 shrink-0" />
+          <div className="flex items-center gap-2 bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2.5">
+            <Filter className="w-3.5 h-3.5 text-slate-300 shrink-0" />
             <select
               value={billFilter}
               onChange={(e) => setBillFilter(e.target.value as any)}
-              className="w-full bg-transparent text-xs text-white focus:outline-none cursor-pointer"
+              className="w-full bg-transparent text-sm sm:text-xs text-white focus:outline-none cursor-pointer"
             >
               <option value="all" className="bg-slate-900">All Bill Statuses</option>
               <option value="yes" className="bg-slate-900">Bill Submitted (TRUE)</option>
@@ -238,7 +238,7 @@ export const LedgerView: React.FC<Props> = ({
             {computed.pendingEntries.map((item) => (
               <div
                 key={item.id}
-                className="rounded-2xl bg-[#6D4AFF]/20 border border-purple-300/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="rounded-2xl bg-[#6D4AFF]/25 border border-purple-300/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-2.5">
                   <Clock className="w-4 h-4 text-purple-200 shrink-0" />
@@ -246,7 +246,7 @@ export const LedgerView: React.FC<Props> = ({
                     <span className="font-semibold text-white">
                       {item.category} • {formatINR(item.amount)}
                     </span>
-                    <span className="text-white/75 ml-2">
+                    <span className="text-slate-200 ml-2">
                       {item.date} • Paid by {item.paidBy}
                       {item.comments ? ` • "${item.comments}"` : ''}
                     </span>
@@ -256,7 +256,7 @@ export const LedgerView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => onApproveEntry(item.id)}
-                    className="px-3 py-1 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
                   >
                     Approve Entry
                   </button>
@@ -266,10 +266,83 @@ export const LedgerView: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
+        {/* MOBILE CARD LIST (< md) */}
+        <div className="mt-4 space-y-2.5 md:hidden">
+          {filtered.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-300">
+              No entries recorded yet for {month.title}.
+            </p>
+          ) : (
+            filtered.map((tx) => {
+              const meta = getCategoryMeta(tx.category);
+              const missingReq = !tx.bill && reqBillSet.has(tx.category.toLowerCase());
+              return (
+                <div
+                  key={tx.id}
+                  className="rounded-2xl bg-white/8 border border-white/15 p-3.5 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0 text-white">
+                        <CategoryIcon iconKey={meta.iconKey} className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">{tx.category}</p>
+                        <p className="text-xs text-slate-300">
+                          {tx.date} • {tx.paidBy}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold text-white">{formatINR(tx.amount)}</p>
+                      <p
+                        className={`text-[11px] font-mono ${
+                          tx.availBalance < 0 ? 'text-rose-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        Bal {formatINR(tx.availBalance)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10 text-xs">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      {tx.bill ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/25 text-emerald-100 border border-emerald-400/35">
+                          <FileCheck2 className="w-3 h-3" /> Bill Yes
+                        </span>
+                      ) : missingReq ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/25 text-amber-100 border border-amber-400/35">
+                          <AlertCircle className="w-3 h-3" /> Missing Bill
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-white/10 text-slate-200">
+                          Bill No
+                        </span>
+                      )}
+                      {tx.comments && <span className="text-slate-200 truncate">{tx.comments}</span>}
+                    </div>
+                    {role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteEntry(tx.id)}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-rose-500/60 text-slate-200 shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* DESKTOP TABLE (md+) */}
+        <div className="mt-5 overflow-x-auto hidden md:block">
+          <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-white/15 text-[11px] uppercase tracking-wider text-white/65">
+              <tr className="border-b border-white/15 text-[11px] uppercase tracking-wider text-slate-300">
                 <th className="py-3 pr-3 font-medium">Row</th>
                 <th className="py-3 pr-3 font-medium">Date</th>
                 <th className="py-3 pr-3 font-medium">Detail of the Expense</th>
@@ -284,7 +357,7 @@ export const LedgerView: React.FC<Props> = ({
             <tbody className="divide-y divide-white/10">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={role === 'admin' ? 9 : 8} className="py-10 text-center text-white/65">
+                  <td colSpan={role === 'admin' ? 9 : 8} className="py-10 text-center text-slate-300">
                     No entries recorded yet for {month.title}.
                   </td>
                 </tr>
@@ -294,9 +367,9 @@ export const LedgerView: React.FC<Props> = ({
                   const missingReq = !tx.bill && reqBillSet.has(tx.category.toLowerCase());
                   const isMine = tx.paidBy.toLowerCase() === currentUser.toLowerCase();
                   return (
-                    <tr key={tx.id} className={`hover:bg-white/8 transition ${isMine ? 'bg-white/[0.03]' : ''}`}>
-                      <td className="py-3 pr-3 text-white/50 font-mono text-xs">#{tx.rowNumber}</td>
-                      <td className="py-3 pr-3 whitespace-nowrap text-white/90">{tx.date}</td>
+                    <tr key={tx.id} className={`hover:bg-white/8 transition ${isMine ? 'bg-white/[0.04]' : ''}`}>
+                      <td className="py-3 pr-3 text-slate-400 font-mono text-xs">#{tx.rowNumber}</td>
+                      <td className="py-3 pr-3 whitespace-nowrap text-slate-100">{tx.date}</td>
                       <td className="py-3 pr-3">
                         <div className="flex items-center gap-2">
                           <span className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center shrink-0">
@@ -310,32 +383,32 @@ export const LedgerView: React.FC<Props> = ({
                       </td>
                       <td className="py-3 px-3 text-center">
                         {tx.bill ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-emerald-400/20 text-emerald-100 border border-emerald-300/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/25 text-emerald-100 border border-emerald-400/35">
                             <FileCheck2 className="w-3 h-3" /> Yes
                           </span>
                         ) : missingReq ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-400/20 text-amber-100 border border-amber-300/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/25 text-amber-100 border border-amber-400/35">
                             <AlertCircle className="w-3 h-3" /> Missing
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-white/10 text-white/70">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-white/10 text-slate-200">
                             No
                           </span>
                         )}
                       </td>
                       <td
                         className={`py-3 pr-3 text-right font-mono text-xs whitespace-nowrap ${
-                          tx.availBalance < 0 ? 'text-rose-200' : 'text-emerald-200'
+                          tx.availBalance < 0 ? 'text-rose-300' : 'text-emerald-300'
                         }`}
                       >
                         {formatINR(tx.availBalance)}
                       </td>
                       <td className="py-3 pr-3 whitespace-nowrap">
-                        <span className="px-2.5 py-1 rounded-full bg-white/12 border border-white/15 text-xs">
+                        <span className="px-2.5 py-1 rounded-full bg-white/12 border border-white/15 text-xs text-slate-100">
                           {tx.paidBy || '—'}
                         </span>
                       </td>
-                      <td className="py-3 pr-3 text-white/75 max-w-[260px]">
+                      <td className="py-3 pr-3 text-slate-200 max-w-[260px]">
                         <div className="flex items-center gap-2 flex-wrap">
                           {tx.comments && <span className="truncate">{tx.comments}</span>}
                           {tx.billsAttachment &&
@@ -344,7 +417,7 @@ export const LedgerView: React.FC<Props> = ({
                                 href={tx.billsAttachment}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-400/25 text-purple-100 text-[11px] hover:bg-purple-400/40"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/30 text-purple-100 text-[11px] hover:bg-purple-500/45"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 Receipt
@@ -355,7 +428,7 @@ export const LedgerView: React.FC<Props> = ({
                                 {tx.billsAttachment}
                               </span>
                             ))}
-                          {!tx.comments && !tx.billsAttachment && <span className="text-white/35">—</span>}
+                          {!tx.comments && !tx.billsAttachment && <span className="text-slate-400">—</span>}
                         </div>
                       </td>
                       {role === 'admin' && (
@@ -364,7 +437,7 @@ export const LedgerView: React.FC<Props> = ({
                             type="button"
                             onClick={() => onDeleteEntry(tx.id)}
                             title="Delete entry"
-                            className="p-1.5 rounded-full bg-white/10 hover:bg-rose-500/60 text-white/75 hover:text-white transition cursor-pointer"
+                            className="p-1.5 rounded-full bg-white/10 hover:bg-rose-500/60 text-slate-200 hover:text-white transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

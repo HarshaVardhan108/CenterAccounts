@@ -187,11 +187,11 @@ export const AdminConsoleView: React.FC<Props> = ({
             <p className="text-xs font-semibold uppercase tracking-wider text-white/75">
               Act as User (Devotee)
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <select
                 value={currentUser}
                 onChange={(e) => onSwitchToUser(e.target.value)}
-                className="flex-1 bg-white/15 border border-white/25 rounded-xl px-3 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                className="flex-1 bg-white/15 border border-white/25 rounded-xl px-3 py-2.5 text-sm sm:text-xs text-white focus:outline-none cursor-pointer"
               >
                 {paidByList.map((p) => (
                   <option key={p} value={p} className="bg-slate-900">
@@ -203,7 +203,7 @@ export const AdminConsoleView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onSwitchToUser(currentUser)}
-                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-medium cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
                 >
                   Switch to User View
                 </button>
@@ -455,11 +455,11 @@ export const AdminConsoleView: React.FC<Props> = ({
                 <HandCoins className="w-4 h-4 text-purple-300" />
                 <h3 className="text-base font-medium text-white">Advances Given To ({month.title})</h3>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <select
                   value={advPerson}
                   onChange={(e) => setAdvPerson(e.target.value)}
-                  className="flex-1 bg-white/15 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                  className="flex-1 bg-white/15 border border-white/20 rounded-xl px-3 py-2.5 text-sm sm:text-xs text-white focus:outline-none cursor-pointer"
                 >
                   {paidByList.map((p) => (
                     <option key={p} value={p} className="bg-slate-900">
@@ -467,26 +467,28 @@ export const AdminConsoleView: React.FC<Props> = ({
                     </option>
                   ))}
                 </select>
-                <input
-                  type="number"
-                  value={advAmount}
-                  onChange={(e) => setAdvAmount(e.target.value)}
-                  placeholder="Amount ₹"
-                  className="w-28 bg-white/15 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const num = Number(advAmount);
-                    if (num > 0) {
-                      onAddAdvance(advPerson, num);
-                      setAdvAmount('');
-                    }
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-[#6D4AFF] text-xs font-semibold cursor-pointer"
-                >
-                  Add
-                </button>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    value={advAmount}
+                    onChange={(e) => setAdvAmount(e.target.value)}
+                    placeholder="Amount ₹"
+                    className="flex-1 sm:w-28 bg-white/15 border border-white/20 rounded-xl px-3 py-2.5 text-sm sm:text-xs text-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const num = Number(advAmount);
+                      if (num > 0) {
+                        onAddAdvance(advPerson, num);
+                        setAdvAmount('');
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#6D4AFF] text-xs font-semibold cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </div>
               </div>
               {month.advancesGiven.length > 0 && (
                 <div className="space-y-1.5 text-xs">
